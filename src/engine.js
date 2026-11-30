@@ -4,7 +4,7 @@
  * No AI and no network. Pure functions on plain text, so it runs the same in
  * the browser and in Node (see tests/run-tests.js).
  *
- *   analyzeJob(jobText)                 -> what the job post asks for
+ *   analyzeJob(jobText, {extra:[..]})   -> what the job post asks for (+ your own keywords)
  *   evaluate(job, resumeText)           -> which of those are on the resume + a score
  *   applyChanges(resumeText, changes)   -> the resume with ONLY the confirmed additions
  *   findSections(resumeText)            -> where a skills list / summary exists
@@ -16,7 +16,9 @@
  *      KEY. "Nice to have" / "von Vorteil" counts as BONUS. "About us" and
  *      "Benefits" are ignored. A clause such as "German is a plus" is BONUS
  *      even inside a requirements list.
- *   3. Frequent leftover phrases are listed separately and never scored.
+ *   3. Terms the library does not know (acronyms, tool names, repeated phrases)
+ *      are listed as "not checked". They are never part of the score.
+ *   4. Keywords the user adds are scored as key requirements.
  */
 (function (root) {
   'use strict';
@@ -26,20 +28,28 @@
   // ---------------------------------------------------------------- helpers
   function esc(s) { return s.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'); }
 
-  // Build a case-insensitive regex for one alias (see dictionary.js for rules).
+  // Build a regex for one alias (see dictionary.js for the alias rules).
+  //   "~word"  also matches inside longer words (German compounds)
+  //   "=Word"  matches this exact upper/lower case only (e.g. "=React")
+  function cleanAlias(alias) {
+    var c = alias.charAt(0);
+    return (c === '~' || c === '=') ? alias.slice(1) : alias;
+  }
   function buildRx(alias) {
+    var caseSensitive = alias.charAt(0) === '=';
+    if (caseSensitive) alias = alias.slice(1);
     var sub = alias.charAt(0) === '~';
     var a = sub ? alias.slice(1) : alias;
     var body = a.split(/[\s\-]+/).filter(Boolean).map(esc).join('[\\s\\-]*').replace(/'/g, "['\u2019]");
     var suffix = (!sub && a.length >= 5 && /[\p{L}]$/u.test(a)) ? '(?:s|es|n|en|er|e|ing)?' : '';
     var pre = sub ? '' : '(?<![\\p{L}\\p{N}])';
     var post = sub ? '' : '(?![\\p{L}\\p{N}])';
-    return new RegExp(pre + body + suffix + post, 'giu');
+    return new RegExp(pre + body + suffix + post, caseSensitive ? 'gu' : 'giu');
   }
 
   DICT.forEach(function (entry) {
     entry._rx = entry.aliases.map(function (al) {
-      return { alias: al.charAt(0) === '~' ? al.slice(1) : al, rx: buildRx(al) };
+      return { alias: cleanAlias(al), rx: buildRx(al) };
     });
   });
 
@@ -48,11 +58,25 @@
   function words(list) { return new Set(list.split(/\s+/)); }
 
   var STOP_EN = words('a an the and or but if then else of to in on at by for with from as is are was were be been being this that these those it its you your we our they their he she his her not no yes can could should would may might will shall do does did have has had than so such into over under about across per via also more most other some any all each both few many much own same very just only etc what who how when where which while within without including');
-  var STOP_DE = words('der die das den dem des ein eine einen einem einer eines und oder aber wenn dann als wie zu zum zur im in am an auf aus bei mit nach von vor für über unter durch gegen ohne um ist sind war waren sein wird werden wurde haben hat hatte kann können soll sollen muss müssen nicht kein keine keinen auch noch nur schon sehr sowie bzw dass daß dies diese dieser dieses wir sie ihr ihre ihren ihrem ihrer du dich dir dein deine deinen deinem deiner uns unser unsere unseren unserem euch euer eure man es er sich was wer wo wann welche welcher innerhalb');
-  var FILLER = words('work working works team teams role roles job jobs position company companies experience experienced years year ability able strong skills skill knowledge understanding looking opportunity benefits salary apply application please candidate candidates responsibilities responsibility requirements requirement qualifications qualification preferred required plus excellent good great ideal related relevant minimum least gmbh genders new help join part clients client business projects project environment tasks task daily support offer erfahrung erfahrungen kenntnisse kenntnis unternehmen aufgaben aufgabe bewerbung bewerben mitarbeiter stelle jahre jahren jahr gute guter gutes guten sehr sowie unser unsere bieten suchen sofort vollzeit teilzeit standort arbeiten arbeit bringst mitbringen profil freude bereich bereiche möglichkeit möglichkeiten verantwortung tätigkeit tätigkeiten themen thema kunden kunde projekte projekt umfeld team-mitglied zukünftig mindestens idealerweise wünschenswert vorteil');
+  var STOP_DE = words('der die das den dem des ein eine einen einem einer eines und oder aber wenn dann als wie zu zum zur im in am an auf aus bei mit nach von vor für über unter durch gegen ohne um ist sind war waren sein wird werden wurde haben hat hatte kann können soll sollen muss müssen nicht kein keine keinen auch noch nur schon sehr sowie bzw dass daß dies diese dieser dieses wir sie ihr ihre ihren ihrem ihrer du dich dir dein deine deinen deinem deiner uns unser unsere unseren unserem euch euer eure man es er sich was wer wo wann welche welcher innerhalb innen kolleg kolleginnen erwartet hast bist kannst willst musst wirst möchtest außerdem immer etwas dabei damit dafür dazu jetzt hier alle alles allen viele vielen mehr bereits eigenen eigene eigener neue neuen neuer ihren ihrem dein deinem deinen deiner deines');
+  var FILLER = words('work working works team teams role roles job jobs position company companies experience experienced years year ability able strong skills skill knowledge understanding looking opportunity benefits salary apply application please candidate candidates responsibilities responsibility requirements requirement qualifications qualification preferred required plus excellent good great ideal related relevant minimum least gmbh genders new help join part clients client business projects project environment tasks task daily support offer erfahrung erfahrungen kenntnisse kenntnis unternehmen aufgaben aufgabe bewerbung bewerben mitarbeiter stelle jahre jahren jahr gute guter gutes guten sehr sowie unser unsere bieten suchen sofort vollzeit teilzeit standort arbeiten arbeit bringst mitbringen profil freude bereich bereiche möglichkeit möglichkeiten verantwortung tätigkeit tätigkeiten themen thema kunden kunde projekte projekt umfeld team-mitglied zukünftig mindestens idealerweise wünschenswert vorteil design solution solutions systems system process processes tools tool quality service services');
 
   var EN_MARK = words('the and of to with you we our your will for are is in an this that as');
   var DE_MARK = words('und der die das mit für wir sie du dein deine ihre ist von zu im bei auch eine einen oder sowie unser unsere ein nicht wird');
+
+  // German writes lists of compounds with a shared ending: "Team- und Kommunikationsfähigkeit"
+  // means "Teamfähigkeit und Kommunikationsfähigkeit". Spell them out before matching.
+  var TAILS = 'fähigkeit|fähigkeiten|kenntnisse|erfahrung|planung|management|leitung|sicherheit|verwaltung|betreuung|beratung|organisation|koordination|kompetenz|kompetenzen|analyse|entwicklung|steuerung|prüfung|prüfungen|bearbeitung|abwicklung|stärke|orientierung|bereitschaft|verständnis|wesen|technik|buchhaltung|abrechnung|kontrolle|überwachung|konzept|konzepte|bau';
+  var ENUM_RX = new RegExp('((?:\\p{L}{2,}-(?:,\\s*|\\s+))+)(?:und|oder|sowie|bzw\\.?)\\s+(\\p{L}*?(?:' + TAILS + '))(?![\\p{L}])', 'giu');
+  var TAIL_END = new RegExp('(' + TAILS + ')$', 'i');
+  function expandEnumerations(text) {
+    return (text || '').replace(ENUM_RX, function (m, heads, second) {
+      var tail = (TAIL_END.exec(second) || [])[1];
+      var hs = heads.match(/\p{L}{2,}(?=-)/gu);
+      if (!tail || !hs) return m;
+      return hs.map(function (h) { return h + tail; }).join(', ') + ' und ' + second;
+    });
+  }
 
   // ---------------------------------------------------------- language check
   function detectLanguage(text) {
@@ -108,8 +132,8 @@
   }
 
   // ------------------------------------------------------ skill extraction
-  function analyzeJob(jobText) {
-    var text = (jobText || '').replace(/\r\n?/g, '\n');
+  function analyzeJob(jobText, opts) {
+    var text = expandEnumerations((jobText || '').replace(/\r\n?/g, '\n'));
     var lang = detectLanguage(text);
     var lines = classifyLines(text);
 
@@ -169,62 +193,166 @@
         insertion: best
       };
     });
+    // 4. keywords the user added: always scored as key requirements
+    var maskedExtra = [];
+    var seenExtra = {};
+    ((opts && opts.extra) || []).forEach(function (raw) {
+      var kw = String(raw || '').trim().replace(/\s+/g, ' ');
+      if (kw.length < 2 || kw.length > 40) return;
+      var key = kw.toLowerCase();
+      if (seenExtra[key]) return;
+      seenExtra[key] = true;
+
+      var ei = libraryEntryFor(kw);
+      if (ei >= 0) {                                   // the library already knows it
+        var have = terms.filter(function (t) { return t.ei === ei; })[0];
+        if (have) { have.weight = 'key'; have.userAdded = true; return; }
+        var ent = DICT[ei];
+        terms.push({ ei: ei, id: ent.id, label: ent.label, display: (lang === 'de' && ent.de) ? ent.de : ent.label,
+          cat: ent.cat, weight: 'key', count: 0, insertion: kw, userAdded: true });
+        return;
+      }
+      var rx = buildRx(kw);                            // a skill only this user cares about
+      var custom = { id: 'x:' + key, label: kw, de: null, cat: 'Your keywords', aliases: [kw], custom: true, _rx: [{ alias: kw, rx: rx }] };
+      var seenLine = {}, count = 0, m;
+      rx.lastIndex = 0;
+      while ((m = rx.exec(text)) !== null) {
+        if (m[0].length === 0) { rx.lastIndex++; continue; }
+        maskedExtra.push([m.index, m.index + m[0].length]);
+        if (lines[lineOf[m.index]].ctx === 'ignore') continue;
+        if (!seenLine[lineOf[m.index]]) { seenLine[lineOf[m.index]] = true; count++; }
+      }
+      terms.push({ ei: -1, entry: custom, id: custom.id, label: kw, display: kw, cat: 'Your keywords',
+        weight: 'key', count: count, insertion: kw, userAdded: true, custom: true });
+    });
+
     terms.sort(function (a, b) {
       return (a.weight === b.weight ? 0 : a.weight === 'key' ? -1 : 1) || b.count - a.count || a.display.localeCompare(b.display);
     });
 
-    // 4. leftover frequent phrases (not scored)
+    // 5. terms nobody scored: acronyms, tool names, repeated phrases
     var masked = text.split('');
     accepted.forEach(function (h) { for (var i = h.start; i < h.end; i++) masked[i] = ' '; });
-    var others = extractOthers(masked.join(''), lines, lineOf);
+    maskedExtra.forEach(function (r) { for (var i = r[0]; i < r[1]; i++) masked[i] = ' '; });
+    var others = extractUnchecked(masked.join(''), text, lines, lineOf, lang);
 
     return { lang: lang, terms: terms, others: others, length: text.length };
   }
 
-  function extractOthers(masked, lines, lineOf) {
-    var toks = [], m;
+  // Which library entry is exactly this text? (so "kubernetes" is not added twice)
+  function libraryEntryFor(kw) {
+    for (var ei = 0; ei < DICT.length; ei++) {
+      var rxs = DICT[ei]._rx;
+      for (var i = 0; i < rxs.length; i++) {
+        rxs[i].rx.lastIndex = 0;
+        var m = rxs[i].rx.exec(kw);
+        if (m && m.index === 0 && m[0].length === kw.length) return ei;
+      }
+    }
+    return -1;
+  }
+
+  var ABBR_SKIP = words('MWD GMBH AG KG UG SE EU USA UK DE EN CEO CFO COO CTO CV FAQ PDF OK DACH ABC XYZ AND OR THE FOR NEW WIR ODER UND');
+  var MONTHS = words('january february march april may june july august september october november december montag dienstag mittwoch donnerstag freitag samstag sonntag januar februar märz mai juni juli oktober dezember monday tuesday wednesday thursday friday saturday sunday');
+
+  // Terms the library does not know. They are listed, never scored.
+  //   - acronyms and symbols:  VLAN, ITIL, C++, C#, Node.js, TCP/IP
+  //   - capitalised tool names inside a sentence (English): Terraform, Jenkins
+  //   - phrases that repeat in the post
+  function extractUnchecked(masked, orig, lines, lineOf, lang) {
+    var found = {};
+    function skipLine(idx) { var l = lines[lineOf[idx]]; return !l || l.ctx === 'ignore' || l.heading; }
+    function add(disp, kind, idx) {
+      var k = disp.toLowerCase();
+      var f = found[k] || (found[k] = { id: 'o:' + k, display: disp, key: k, count: 0, kind: kind, first: idx });
+      f.count++;
+    }
+    function atSentenceStart(idx) {
+      var line = lines[lineOf[idx]];
+      var before = masked.slice(line.start, idx);
+      if (/^[\s\u2022*#>\-\u2013\u2014\d.)]*$/.test(before)) return true;
+      var m = /([.!?:;])\s*$/.exec(before);
+      return !!m;
+    }
+    var m;
+
+    // acronyms and symbol terms
+    var tech = /(?<![\p{L}\p{N}])(?:\.NET|[A-Za-z][A-Za-z0-9]*(?:\+\+|#)|[A-Za-z][A-Za-z0-9]*\.(?:js|JS|NET|net|ts|py)|[A-Z][A-Z0-9]{1,7}(?:\/[A-Z][A-Z0-9]{1,7})+|[A-Z][A-Z0-9]{1,7})(?![\p{L}\p{N}])/gu;
+    while ((m = tech.exec(masked)) !== null) {
+      if (skipLine(m.index) || ABBR_SKIP.has(m[0].toUpperCase())) continue;
+      if (/^[A-Z]{2,}$/.test(m[0]) && m[0].length > 5 && lines[lineOf[m.index]].end - lines[lineOf[m.index]].start === m[0].length) continue;
+      add(m[0], 'term', m.index);
+    }
+
+    // capitalised tool names inside a sentence (English posts only: German nouns are all capitalised)
+    // "Spring Boot" is one name, so neighbouring capitalised words are joined.
+    if (lang === 'en') {
+      var cap = /(?<![\p{L}\p{N}])[A-Z][a-z]{2,}(?:[A-Z][a-z]+)*(?: [A-Z][a-z]{2,}(?:[A-Z][a-z]+)*)*(?![\p{L}\p{N}])/gu;
+      while ((m = cap.exec(masked)) !== null) {
+        if (skipLine(m.index) || lineOf[m.index] === 0) continue;   // line 1 is usually just the job title
+        var ws = m[0].split(' ');
+        if (atSentenceStart(m.index)) {
+          // "Design plans" starts a sentence, "Docker, Kubernetes and Terraform" is a list of tools
+          var rest = orig.slice(m.index + m[0].length).split('\n')[0];
+          var inList = ws.length === 1 && (rest.trim() === '' || /^[ \t]*(?:[,;\/]|(?:and|or|und|oder)\b)/i.test(rest));
+          if (!inList) ws.shift();
+        }
+        function junk(w) { var l = w.toLowerCase(); return STOP_EN.has(l) || FILLER.has(l) || MONTHS.has(l); }
+        while (ws.length && junk(ws[0])) ws.shift();
+        while (ws.length && junk(ws[ws.length - 1])) ws.pop();
+        if (!ws.length) continue;
+        var phrase = ws.join(' ');
+        if (ws.length === 1 && phrase.length < 4) continue;
+        add(phrase, 'name', m.index);
+      }
+    }
+
+    // phrases that repeat
+    var toks = [];
     TOKEN_RX.lastIndex = 0;
     while ((m = TOKEN_RX.exec(masked)) !== null) toks.push({ t: m[0], i: m.index, e: m.index + m[0].length });
     function ok(t) {
       var l = t.t.toLowerCase();
-      return l.length >= 4 && !STOP_EN.has(l) && !STOP_DE.has(l) && !FILLER.has(l) && !/^\d+$/.test(l);
+      return l.length >= 4 && !STOP_EN.has(l) && !STOP_DE.has(l) && !FILLER.has(l) && !MONTHS.has(l) && !/^\d+$/.test(l);
     }
     var uni = {}, bi = {};
     for (var i = 0; i < toks.length; i++) {
       var t = toks[i];
-      if (lines[lineOf[t.i]].ctx === 'ignore' || !ok(t)) continue;
+      if (skipLine(t.i) || !ok(t)) continue;
       var k = t.t.toLowerCase();
-      (uni[k] = uni[k] || { count: 0, disp: t.t }).count++;
+      (uni[k] = uni[k] || { count: 0, disp: t.t, first: t.i }).count++;
       var n = toks[i + 1];
       if (n && ok(n) && /^[ \t]+$/.test(masked.slice(t.e, n.i))) {
         var k2 = k + ' ' + n.t.toLowerCase();
-        (bi[k2] = bi[k2] || { count: 0, disp: t.t + ' ' + n.t }).count++;
+        (bi[k2] = bi[k2] || { count: 0, disp: t.t + ' ' + n.t, first: t.i }).count++;
       }
     }
-    var cands = [];
-    Object.keys(bi).forEach(function (k) { if (bi[k].count >= 2) cands.push({ key: k, disp: bi[k].disp, count: bi[k].count, n: 2 }); });
-    Object.keys(uni).forEach(function (k) { if (uni[k].count >= 2) cands.push({ key: k, disp: uni[k].disp, count: uni[k].count, n: 1 }); });
-    cands.sort(function (a, b) { return (b.count * (b.n === 2 ? 1.5 : 1)) - (a.count * (a.n === 2 ? 1.5 : 1)) || b.n - a.n || a.key.localeCompare(b.key); });
-    var picked = [];
-    cands.forEach(function (c) {
-      if (picked.length >= 10) return;
-      if (c.n === 1 && picked.some(function (p) { return p.n === 2 && p.key.split(' ').indexOf(c.key) !== -1; })) return;
-      picked.push(c);
+    var reps = [];
+    Object.keys(bi).forEach(function (k) { if (bi[k].count >= 2) reps.push({ key: k, disp: bi[k].disp, count: bi[k].count, n: 2, first: bi[k].first }); });
+    Object.keys(uni).forEach(function (k) {
+      // German: nouns are capitalised and ordinary words repeat a lot, so ask for more evidence
+      var need = lang === 'de' ? 3 : 2;
+      if (lang === 'de' && !/^\p{Lu}/u.test(uni[k].disp)) return;
+      if (uni[k].count >= need) reps.push({ key: k, disp: uni[k].disp, count: uni[k].count, n: 1, first: uni[k].first }); });
+    reps.sort(function (a, b) { return (b.count * (b.n === 2 ? 1.5 : 1)) - (a.count * (a.n === 2 ? 1.5 : 1)) || b.n - a.n || a.key.localeCompare(b.key); });
+    var taken = [];
+    reps.forEach(function (c) {
+      if (taken.length >= 8) return;
+      if (found[c.key]) return;
+      if (c.n === 1 && taken.some(function (p) { return p.n === 2 && p.key.split(' ').indexOf(c.key) !== -1; })) return;
+      taken.push(c);
+      found[c.key] = { id: 'o:' + c.key, display: c.disp, key: c.key, count: c.count, kind: 'repeat', first: c.first };
     });
-    return picked.map(function (c) { return { id: 'o:' + c.key, display: c.disp, key: c.key, n: c.n, count: c.count }; });
+
+    // a one-word term that is part of a found phrase is not listed twice
+    var out = Object.keys(found).map(function (k) { return found[k]; }).filter(function (f) {
+      return !(f.kind === 'repeat' && f.key.indexOf(' ') === -1 && Object.keys(found).some(function (o) { return o !== f.key && o.split(' ').indexOf(f.key) !== -1; }));
+    });
+    out.sort(function (a, b) { return (b.kind === 'repeat' ? 0 : 1) - (a.kind === 'repeat' ? 0 : 1) || b.count - a.count || a.first - b.first; });
+    return out.slice(0, 15);
   }
 
   // ------------------------------------------------------------- matching
-  function stem(w) {
-    w = w.toLowerCase();
-    var sufs = ['ungen', 'ings', 'ing', 'ed', 'es', 'en', 'er', 'e', 's', 'n'];
-    for (var i = 0; i < sufs.length; i++) {
-      var s = sufs[i];
-      if (w.length - s.length >= 4 && w.slice(-s.length) === s) return w.slice(0, -s.length);
-    }
-    return w;
-  }
-
   function findInResume(entry, text) {
     for (var i = 0; i < entry._rx.length; i++) {
       var a = entry._rx[i];
@@ -236,21 +364,21 @@
   }
 
   function evaluate(job, resumeText) {
-    var text = resumeText || '';
+    var text = expandEnumerations(resumeText || '');
     var terms = job.terms.map(function (t) {
-      var hit = findInResume(DICT[t.ei], text);
+      var hit = findInResume(t.entry || DICT[t.ei], text);
       var o = {}; for (var k in t) o[k] = t[k];
       o.matched = !!hit;
       o.resumeForm = hit;
       return o;
     });
 
-    var stems = new Set();
-    (text.match(TOKEN_RX) || []).forEach(function (w) { stems.add(stem(w)); });
+    // unchecked terms: only report whether the resume mentions them. Never scored.
     var others = job.others.map(function (t) {
-      var parts = t.key.split(' ');
+      var rx = buildRx(t.display);
+      rx.lastIndex = 0;
       var o = {}; for (var k in t) o[k] = t[k];
-      o.matched = parts.every(function (p) { return stems.has(stem(p)); });
+      o.matched = rx.test(text);
       return o;
     });
 

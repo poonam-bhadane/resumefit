@@ -1,12 +1,13 @@
 # ResumeFit
 
-Match your resume to a job post, honestly. Paste a job description and your resume. ResumeFit finds the skills the job asks for, shows which ones your resume is missing, and helps you add only the ones you can truly claim. It works with English and German job posts.
+Match your resume to a job post, honestly. Paste a job description and your resume. ResumeFit finds the skills the job asks for, shows which ones your resume is missing, and helps you add only the ones you can truly claim. It works with English and German job posts, for IT and engineering as well as office, banking, architecture and civil engineering roles.
 
 - **No AI.** The matching is rule-based and you can read every rule.
 - **No uploads, no storage.** Everything runs in your browser. Your texts are never sent anywhere and nothing is saved.
 - **Honest by design.** It never edits your resume by itself. A skill is added only after you tick "I really have this experience", and every addition is highlighted.
+- **Honest about its limits.** Terms the skills library does not know are listed as "not checked" and never scored, and you can add your own keywords.
 
-This is a private tool for my own applications. The sample data in the app is fictional.
+The sample data in the app is fictional.
 
 ## Run it
 
@@ -19,31 +20,55 @@ python3 -m http.server 8801
 
 Then open `http://localhost:8801`. You can also open `index.html` directly in a browser.
 
-To see a finished example without typing anything, open `http://localhost:8801/?demo=en` (English job post) or `?demo=de` (German).
+To see a finished example without typing anything, open `?demo=en` (English job post) or `?demo=de` (German) after the address. Add `&extra=Kubernetes,Terraform` to try extra keywords.
 
 ## How to use it
 
 1. Paste the job description (the full text, with its headings).
 2. Paste your resume as plain text. Keep headings such as Skills and Summary.
-3. Click **Analyze match** (or press Ctrl/Cmd + Enter).
-4. Read the score and the list of missing skills. Key requirements are shown first.
-5. For each missing skill you really have, tick the box. Choose whether it goes into your Skills list or into a Summary sentence you can edit.
-6. Copy the updated resume, or download it as a `.txt` file.
+3. Optional: type skills the job asks for that the library may not know into **Extra keywords for this job**, separated by commas. They count as key requirements.
+4. Click **Analyze match** (or press Ctrl/Cmd + Enter).
+5. Read the score and the list of missing skills. Key requirements are shown first.
+6. Look at **Not checked by the library**. These are acronyms, tool names and repeated phrases the library does not know. They are not in the score. Press **+ Score it** on any that are real skills.
+7. For each missing skill you really have, tick the box. Choose whether it goes into your Skills list or into a Summary sentence you can edit.
+8. Copy the updated resume, or download it as a `.txt` file.
+
+## What the library covers
+
+About 225 skills, each with English and German spellings:
+
+| Area | Examples |
+|---|---|
+| Analytics, tools, data, marketing, privacy | GA4, GTM, SQL, Python, A/B testing, GDPR |
+| Software development | Java, Spring Boot, React, microservices, code review |
+| Cloud & DevOps | Docker, Kubernetes, CI/CD, Terraform, Linux |
+| Infrastructure & security | Windows Server, networking, firewalls, ITIL, ISO 27001 |
+| Testing & QA, project and people management | unit testing, Selenium, PMP, Scrum, budgets, leadership |
+| Office, reception and customer service | correspondence, calendar management, front desk, complaints |
+| Banking, finance and accounting | counter service, payments, KYC / AML, bookkeeping, DATEV, payroll |
+| Architecture & design | BIM, CAD, HOAI phases, building permits, fire safety |
+| Civil engineering & construction | structural analysis, Bauleitung, VOB tendering, surveying |
+
+**Treat the library as a starting point.** The newer packs were written from general knowledge of how these job posts are worded and have not been reviewed by people who work in each profession. Testing on real public job posts found gaps, and some were fixed. More will exist. That is why the "not checked" list and the extra keywords box exist. If you work in one of these fields, please read the matching pack and fix what looks wrong.
 
 ## What is in the folder
 
 ```
 resumefit/
-├── index.html          the page
-├── styles.css          the design
+├── index.html               the page
+├── styles.css               the design
 ├── src/
-│   ├── dictionary.js   the skills library (English and German spellings)
-│   ├── engine.js       the matching engine (pure functions, no browser needed)
-│   ├── app.js          connects the page to the engine
-│   └── samples.js      fictional demo data
+│   ├── dictionary.js        core skills (analytics, data, marketing, privacy, soft skills)
+│   ├── dictionary-it.js     IT pack
+│   ├── dictionary-office.js office, reception, customer service and soft skills
+│   ├── dictionary-finance.js banking, finance and accounting
+│   ├── dictionary-building.js architecture and civil engineering
+│   ├── engine.js            the matching engine (pure functions, no browser needed)
+│   ├── app.js               connects the page to the engine
+│   └── samples.js           fictional demo data
 ├── tests/
-│   ├── run-tests.js    engine tests (run with Node)
-│   └── ui-smoke.html   click-through test of the real page
+│   ├── run-tests.js         engine tests (run with Node)
+│   └── ui-smoke.html        click-through test of the real page
 └── docs/how-it-works.md
 ```
 
@@ -53,18 +78,21 @@ resumefit/
 node tests/run-tests.js
 ```
 
-Runs 39 checks on the engine: language detection, section handling, English and German matching, scoring, and that only confirmed skills are ever added.
+Runs about 90 checks on the engine: library integrity (no duplicate skills, no word counted twice), language detection, section handling, English and German matching, extra keywords, the "not checked" list, scoring, profession coverage, and three real public job posts. It also checks that only confirmed skills are ever added.
 
-`tests/ui-smoke.html` clicks through the real page (confirm a skill, change its placement, undo, clear) at desktop and phone width. Serve the folder over HTTP and open `/tests/ui-smoke.html?w=1280` or `?w=390`.
+`tests/ui-smoke.html` clicks through the real page at desktop and phone width: confirm a skill, change its placement, undo, add extra keywords, press "+ Score it", clear. Serve the folder over HTTP and open `/tests/ui-smoke.html?w=1280&demo=en` or `?w=390&demo=de`.
 
 ## Add or change skills
 
-Open `src/dictionary.js`. Each skill is one line with every spelling in English and German. Copy a line, edit it, save. Nothing else needs to change. The rules for writing aliases are at the top of that file.
+Open one of the `src/dictionary*.js` files. Each skill is one line with every spelling in English and German. Copy a line, edit it, save. Nothing else needs to change. The rules for writing aliases are at the top of `dictionary.js`: `~word` also matches inside longer words (German compounds), and `=Word` matches that exact capitalisation only (use it for names that are also ordinary words, like `=React`). After editing, run `node tests/run-tests.js`: it fails if two skills share a word.
+
+To add a new profession, copy a pack file, change the skills, and add one `<script>` line for it in `index.html` and one `require` line in `tests/run-tests.js`. Load it before `engine.js`.
 
 ## Limits
 
 - Keyword matching is one signal, not a guarantee. Recruiters read resumes too, and fit, level and language matter as much as wording.
-- The score compares words. It does not judge the quality of your experience.
-- Only skills in the library are scored. Other repeated words in a post are listed separately and are not scored.
+- The score compares words, not quality, and covers only skills the library recognises. If few skills are recognised, the page says so.
+- Terms the library does not know are listed but never scored. Capitalised tool names are only detected in English posts, because German nouns are all capitalised.
+- German word forms are matched through a list of spellings, a simple ending rule and a rule for shortened compounds ("Team- und Kommunikationsfähigkeit"). A rare compound can still be missed.
+- Known gap: "Telefonische und schriftliche Kommunikation" is not matched as telephone handling.
 - Input is plain text. There is no Word or PDF upload.
-- German word forms are matched through a list of spellings and a simple ending rule, so a rare compound word may be missed. Add it to the library if you see one.

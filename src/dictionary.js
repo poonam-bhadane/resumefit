@@ -12,6 +12,8 @@
  *    "Tag Manager" and "TagManager" are the same).
  *  - A leading "~" means "also match inside longer words". This is for German
  *    compound nouns, e.g. "~Datenanalyse" matches "Marketing-Datenanalysen".
+ *  - A leading "=" means "match this exact upper/lower case only". Use it for
+ *    short names that are also ordinary words, e.g. "=React", "=Excel".
  *  - The alias is shown with the casing written here, so write it the way it
  *    should appear on a resume.
  *
@@ -71,9 +73,9 @@
     e('looker', 'Looker Studio', TOOLS, ['Looker Studio', 'Google Data Studio', 'Data Studio', 'Looker']),
     e('tableau', 'Tableau', TOOLS, ['Tableau']),
     e('powerbi', 'Power BI', TOOLS, ['Power BI', 'PowerBI']),
-    e('excel', 'Excel / Google Sheets', TOOLS, ['Microsoft Excel', 'Excel', 'Google Sheets']),
+    e('excel', 'Excel / Google Sheets', TOOLS, ['Microsoft Excel', '=Excel', 'Google Sheets']),
     e('cdp', 'Customer Data Platform (CDP)', TOOLS, ['Customer Data Platforms', 'Customer Data Platform', 'Composable CDP', 'CDPs', 'CDP', 'Kundendatenplattform', 'Twilio Segment', 'RudderStack', 'mParticle'], 'Customer Data Platform (CDP)'),
-    e('reverse-etl', 'Reverse ETL', TOOLS, ['Reverse ETL', 'Reverse-ETL', 'Hightouch', 'Census']),
+    e('reverse-etl', 'Reverse ETL', TOOLS, ['Reverse ETL', 'Reverse-ETL', 'Hightouch', '=Census']),
     e('dmp', 'Data management platform (DMP)', TOOLS, ['Data Management Platform', 'DMP']),
     e('jira', 'Jira / Confluence', TOOLS, ['Jira', 'Confluence', 'Atlassian']),
 
@@ -82,7 +84,7 @@
     e('python', 'Python', DATA, ['Python', 'pandas', 'Jupyter']),
     e('bigquery', 'BigQuery', DATA, ['Google BigQuery', 'BigQuery', 'Big Query']),
     e('lakehouse-tools', 'Snowflake / Databricks', DATA, ['Snowflake', 'Databricks']),
-    e('aws', 'AWS', DATA, ['Amazon Web Services', 'Amazon Redshift', 'DynamoDB', 'CloudFront', 'Kinesis', 'Athena', 'Lambda', 'Redshift', 'AWS', 'Glue', 'S3']),
+    e('aws', 'AWS', DATA, ['Amazon Web Services', 'Amazon Redshift', 'DynamoDB', 'CloudFront', 'Kinesis', 'Athena', 'Lambda', 'Redshift', 'AWS', '=Glue', 'S3']),
     e('azure-gcp', 'Azure / Google Cloud', DATA, ['Google Cloud Platform', 'Microsoft Azure', 'Google Cloud', 'Azure', 'GCP']),
     e('etl', 'ETL / data pipelines', DATA, ['Data integration', 'Data pipelines', 'Data pipeline', 'Datenintegration', 'Datenpipelines', 'Datenpipeline', 'Datenaufbereitung', 'ETL', 'ELT'], 'ETL / Datenpipelines'),
     e('dwh', 'Data warehouse / lakehouse', DATA, ['Data warehousing', 'Data warehouse', 'Data Lakehouse', 'Datawarehouse', 'Data lake', 'Lakehouse', 'Iceberg', 'Datenbank', 'DWH'], 'Data Warehouse'),
@@ -117,7 +119,7 @@
     // ---- Business & soft skills --------------------------------------------
     e('stakeholder', 'Stakeholder management', BUSINESS, ['Stakeholder management', 'Stakeholder-Management', 'Stakeholders', 'Stakeholder'], 'Stakeholder-Management'),
     e('agile', 'Agile / Scrum', BUSINESS, ['Scrum', 'Kanban', 'Agile', 'Agil', 'Sprints', 'Sprint'], 'Agile Methoden (Scrum)'),
-    e('project-mgmt', 'Project management', BUSINESS, ['Project management', 'Program management', 'Projektmanagement', 'Projektleitung', 'Projektsteuerung', 'Project manager'], 'Projektmanagement'),
+    e('project-mgmt', 'Project management', BUSINESS, ['Project management', 'Program management', 'Projektmanagement', 'Projektleitung', 'Projektsteuerung', 'Project manager', 'Projektabwicklung', 'Projektkoordination', 'Project coordination'], 'Projektmanagement'),
     e('communication', 'Communication skills', BUSINESS, ['Communication skills', 'Communication', 'Kommunikationsstärke', 'Kommunikationsfähigkeit', 'Kommunikation', 'Kommunikativ'], 'Kommunikationsstärke'),
     e('teamwork', 'Teamwork / collaboration', BUSINESS, ['Cross-functional', 'Team player', 'Teamwork', 'Teamfähigkeit', 'Teamplayer', 'Teamgeist', 'Zusammenarbeit', 'Collaboration', 'Bereichsübergreifend', 'Interdisziplinär'], 'Teamfähigkeit'),
     e('consulting', 'Consulting / client advisory', BUSINESS, ['Client advisory', 'Consultancy', 'Consulting', 'Consultant', 'Kundenberatung', 'Beratung', 'Berater'], 'Beratung'),
@@ -129,6 +131,14 @@
     // ---- Languages & education ---------------------------------------------
     e('english', 'English', LANG, ['Business English', 'Englischkenntnisse', 'Englisch', 'English'], 'Englisch'),
     e('german', 'German', LANG, ['Verhandlungssicheres Deutsch', 'Verhandlungssicher Deutsch', 'Fließend Deutsch', 'Deutschkenntnisse', 'German language', 'Deutsch', 'German'], 'Deutsch'),
-    e('degree', 'University degree', LANG, ['Hochschulabschluss', 'Abgeschlossenes Studium', 'University degree', "Bachelor's", "Master's", 'Bachelor', 'Master', 'Studium', 'Diplom', 'Degree'], 'Hochschulabschluss')
+    e('vocational', 'Vocational qualification', LANG, ['Berufsausbildung', 'Abgeschlossene Ausbildung', 'Abgeschlossene Berufsausbildung', 'Ausbildung zum', 'Ausbildung zur', 'Apprenticeship', 'Vocational training', 'Fachwirt', 'Fachwirtin', 'Bankkaufmann', 'Bankkauffrau', 'Bankfachwirt', 'Kaufmann', 'Kauffrau', 'Bürokaufmann', 'Bürokauffrau', 'Industriekaufmann', 'Industriekauffrau', 'Fachinformatiker', 'Fachinformatikerin'], 'Berufsausbildung'),
+    e('foreign-languages', 'Additional languages', LANG, ['Fremdsprachen', 'Fremdsprachenkenntnisse', 'Foreign languages', 'Multilingual', 'Mehrsprachig', '~Russisch', '~Französisch', '~Spanisch', '~Italienisch', '~Türkisch', '~Polnisch', '~Arabisch', '~Portugiesisch', '~Niederländisch', '~Chinesisch', 'French', 'Spanish', 'Italian', 'Russian', 'Turkish', 'Polish', 'Arabic', 'Portuguese', 'Dutch', 'Chinese', 'Hindi'], 'Weitere Sprachen'),
+    e('degree', 'University degree', LANG, ['Hochschulabschluss', 'Abgeschlossenes Studium', 'University degree', "Bachelor's", "Master's", 'Bachelor', 'Master', 'Studium', 'Diplom', 'Degree'], 'Hochschulabschluss'),
+
+    // ---- Growth & customer lifecycle ---------------------------------------
+    e('conversion', 'Conversion', ANALYTICS, ['Conversion', 'Conversions', 'Konversion', 'Konversionen'], 'Conversion'),
+    e('retention', 'Retention, referral & churn prevention', MARKETING, ['Churn prevention', 'Referral marketing', 'Referral', 'Weiterempfehlung', 'Weiterempfehlungen', 'Empfehlungsmarketing', 'Customer retention', 'Kundenbindung', 'Kundenrückgewinnung', 'Loyalty program', 'Loyalty programs', 'Treueprogramm', 'Treueprogramme', 'Kundenbindungsprogramm'], 'Kundenbindung und Weiterempfehlung'),
+    e('webinars', 'Webinars & online events', MARKETING, ['Webinar', 'Webinare', 'Webinars', 'Webinar hosting', 'Live-Webinare', 'Online events', 'Online-Events'], 'Webinare'),
+    e('in-app', 'In-app & trigger messaging', MARKETING, ['In-app messaging', 'In-App-Nachrichten', 'In-app', 'Push notifications', 'Push-Benachrichtigungen', 'Push-Nachrichten', 'SMS marketing', 'Lifecycle emails', 'Trigger campaigns', 'Trigger-Kampagnen', 'Triggered campaigns'], 'In-App-Kommunikation')
   ];
 })(typeof globalThis !== 'undefined' ? globalThis : this);

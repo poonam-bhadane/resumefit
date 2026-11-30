@@ -99,8 +99,39 @@
           $('analyzeBtn').click();
           check('analyzing with empty inputs shows a helpful message', !$('msg').classList.contains('hidden') && /job description/i.test($('msg').textContent), $('msg').textContent);
 
-          // restore a populated state for the screenshot
-          win.location.href = frame.src;
+          // ---- phase 2: extra keywords, "not checked" list, zero-match guidance ----
+          var JOB = 'Solution Architect (m/f/d)\n\nAbout us\nWe build software for logistics.\n\nRequirements\n- Cloud architecture on AWS or Azure\n- Kubernetes, Terraform and infrastructure as code\n- Experience with TOGAF and ArchiMate\n- Microservices, API design\n- Stakeholder management\n\nNice to have\n- Kafka, Snowpipe';
+          var RES = 'Sam Example\nSenior Engineer\n\nSUMMARY\nEngineer with 8 years of experience in backend systems.\n\nSKILLS\nJava, AWS, Docker, Terraform, REST APIs, Git\n\nEXPERIENCE\nBackend Engineer, Example GmbH (2018 - 2024)\n- Built microservices on AWS';
+          $('jd').value = JOB; $('resume').value = RES; fire($('jd'), 'input'); fire($('resume'), 'input');
+          $('extraKw').value = 'ArchiMate';
+          $('analyzeBtn').click();
+          await sleep(900);
+          check('phase 2: results show for an IT post', !$('results').classList.contains('hidden'));
+          check('phase 2: no horizontal overflow with the new lists at ' + w + 'px', doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1, doc.documentElement.scrollWidth + ' vs ' + doc.documentElement.clientWidth);
+          check('phase 2: an IT post is recognised across areas (Cloud, Software, ...)', /Cloud & DevOps/.test($('catBars').textContent), $('catBars').textContent.replace(/\s+/g, ' ').slice(0, 120));
+          check('phase 2: the extra keyword becomes a card marked "Added by you"', !!doc.querySelector('[data-id="x:archimate"] .tag.you'));
+          check('phase 2: "Your keywords" has its own area bar', /Your keywords/.test($('catBars').textContent));
+          check('phase 2: the score caveat appears when terms were not checked', !$('scoreCaveat').classList.contains('hidden') && /not in the skills library/.test($('scoreCaveat').textContent), $('scoreCaveat').textContent);
+          var togaf = doc.querySelector('[data-addkw="TOGAF"]');
+          check('phase 2: the "not checked" list offers a "+ Score it" button for TOGAF', !!togaf);
+          check('phase 2: unchecked terms show whether they are on the resume', /not on your resume/.test($('otherChips').textContent));
+          var archBox = doc.querySelector('[data-have="x:archimate"]'); archBox.checked = true; fire(archBox, 'change');
+          await sleep(300);
+          var before = parseInt($('scoreNum').getAttribute('data-v'), 10);
+          togaf.click();
+          await sleep(900);
+          check('phase 2: "+ Score it" adds the term to Extra keywords', /TOGAF/.test($('extraKw').value) && /ArchiMate/.test($('extraKw').value), $('extraKw').value);
+          check('phase 2: the term is now a scored card', !!doc.querySelector('[data-id="x:togaf"]'));
+          check('phase 2: confirmed skills stay ticked after re-scoring', doc.querySelector('[data-have="x:archimate"]').checked === true);
+          check('phase 2: TOGAF no longer sits in the "not checked" list', !doc.querySelector('[data-addkw="TOGAF"]'));
+          var totalNow = parseInt($('scoreNum').getAttribute('data-v'), 10);
+          check('phase 2: the score still uses a number (' + before + ' -> ' + totalNow + ')', totalNow >= 0 && totalNow <= 100);
+
+          $('jd').value = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore.'; $('extraKw').value = '';
+          $('analyzeBtn').click();
+          await sleep(400);
+          check('phase 2: a post with no known skills gives guidance and no score', $('results').classList.contains('hidden') && !$('msg').classList.contains('hidden') && /None of the library skills/.test($('msg').textContent) && /Extra keywords/.test($('msg').textContent), $('msg').textContent);
+
         } catch (e) {
           report.errors.push(String(e && e.stack || e));
         }

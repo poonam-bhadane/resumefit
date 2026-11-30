@@ -76,6 +76,10 @@
   }
 
   // ----------------------------------------------------------------- analysis
+  function parseExtras() {
+    return $('extraKw').value.split(/[,;\n]+/).map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 30);
+  }
+
   function analyze(opts) {
     opts = opts || {};
     var jd = $('jd').value.trim();
@@ -85,17 +89,21 @@
     if (!resume.trim()) { showMsg('Paste your resume as well. It stays in your browser.'); $('resume').focus(); return; }
     if (jd.length < 60) { showMsg('That job description is very short. Paste the full posting for a useful result.'); return; }
 
-    var job = R.analyzeJob(jd);
+    var job = R.analyzeJob(jd, { extra: parseExtras() });
     if (!job.terms.length) {
       $('results').classList.add('hidden');
-      showMsg('No skills from the library were found in this job description. Check that you pasted the full text, including the requirements.');
+      var seen = job.others.slice(0, 6).map(function (o) { return o.display; });
+      showMsg('None of the library skills were found in this post, so there is no score to show. ' +
+        (seen.length ? 'Terms I noticed: ' + seen.join(', ') + '. If these are skills, type them into "Extra keywords for this job" and analyze again.'
+                     : 'Type the skills the job asks for into "Extra keywords for this job" and analyze again. Also check that you pasted the full text.'));
+      $('extraKw').focus();
       return;
     }
     state.job = job;
     state.resume = resume;
     state.resumeLang = R.detectLanguage(resume);
     state.base = R.evaluate(job, resume);
-    state.picks = {};
+    if (!opts.keepPicks) state.picks = {};
 
     $('results').classList.remove('hidden');
     renderMissing();
@@ -143,6 +151,13 @@
       d.classList.remove('hidden');
     } else { d.classList.add('hidden'); }
 
+    var unchecked = state.base.others.length, few = (a.keyTotal + a.bonusTotal) < 6;
+    var cv = $('scoreCaveat'), parts = [];
+    if (unchecked) parts.push(unchecked + (unchecked === 1 ? ' term in the post is' : ' terms in the post are') + ' not in the skills library and not part of this score (see "Not checked" below).');
+    if (few) parts.push('Only ' + (a.keyTotal + a.bonusTotal) + ' skills were recognised, so treat this score as a weak signal.');
+    cv.textContent = parts.join(' ');
+    cv.classList.toggle('hidden', !parts.length);
+
     $('scoreStats').innerHTML =
       '<li><span class="dot key"></span><b>' + a.keyMatched + ' / ' + a.keyTotal + '</b> key requirements on your resume</li>' +
       '<li><span class="dot bonus"></span><b>' + a.bonusMatched + ' / ' + a.bonusTotal + '</b> nice-to-haves on your resume</li>';
@@ -167,6 +182,13 @@
     $('missingList').innerHTML = missing.map(function (t) { return cardHtml(t, sec); }).join('');
   }
 
+  function metaText(t) {
+    var times = t.count + (t.count === 1 ? ' time' : ' times');
+    if (t.custom) return 'Your keyword &middot; ' + (t.count ? 'mentioned ' + times + ' in the post' : 'not found in the post text');
+    if (t.userAdded && !t.count) return esc(t.cat) + ' &middot; added by you &middot; not named in the post';
+    return esc(t.cat) + ' &middot; mentioned ' + times + ' &middot; the post says "' + esc(t.insertion) + '"';
+  }
+
   function cardHtml(t, sec) {
     var p = state.picks[t.id] || {};
     var placement = p.placement || 'skills';
@@ -177,8 +199,9 @@
         '<div class="kw-top">' +
           '<span class="kw-name">' + esc(t.display) + '</span>' +
           '<span class="tag ' + t.weight + '">' + (t.weight === 'key' ? 'Key requirement' : 'Nice to have') + '</span>' +
+          (t.userAdded ? '<span class="tag you">Added by you</span>' : '') +
         '</div>' +
-        '<p class="kw-meta">' + esc(t.cat) + ' &middot; mentioned ' + t.count + (t.count === 1 ? ' time' : ' times') + ' &middot; the post says "' + esc(t.insertion) + '"</p>' +
+        '<p class="kw-meta">' + metaText(t) + '</p>' +
         '<label class="confirm"><input type="checkbox" data-have="' + esc(t.id) + '"' + (p.have ? ' checked' : '') + '> I really have this experience</label>' +
         '<div class="opts' + (p.have ? '' : ' hidden') + '">' +
           '<div class="seg" role="radiogroup" aria-label="Where to add ' + esc(t.display) + '">' +
@@ -233,9 +256,14 @@
       : '<p class="hint">No skills from the post were found on your resume yet.</p>';
 
     $('otherCount').textContent = state.base.others.length;
+    $('otherChips').className = state.base.others.length ? 'uc-list' : 'chips';
     $('otherChips').innerHTML = state.base.others.length
-      ? state.base.others.map(function (t) { return '<span class="chip ' + (t.matched ? 'ok' : 'no') + '">' + esc(t.display) + ' <small>&times;' + t.count + '</small></span>'; }).join('')
-      : '<p class="hint">No other repeated terms.</p>';
+      ? state.base.others.map(function (t) {
+          return '<div class="uc"><span class="uc-name">' + esc(t.display) + '</span><small>&times;' + t.count + '</small>' +
+            '<span class="state ' + (t.matched ? 'ok' : 'no') + '">' + (t.matched ? 'on your resume' : 'not on your resume') + '</span>' +
+            '<button type="button" class="uc-add" data-addkw="' + esc(t.display) + '" aria-label="Score ' + esc(t.display) + '">+ Score it</button></div>';
+        }).join('')
+      : '<p class="hint">Nothing unknown found. Every term the post repeats is covered by the library.</p>';
   }
 
   function renderOutput() {
@@ -250,6 +278,7 @@
 
   // ------------------------------------------------------------------ actions
   function setSample(which) {
+    if (which === 'en' || which === 'de') $('extraKw').value = '';
     if (which === 'en') $('jd').value = S.jobEN;
     if (which === 'de') $('jd').value = S.jobDE;
     if (which === 'resume') $('resume').value = S.resume;
@@ -275,13 +304,22 @@
     $('clearJd').addEventListener('click', function () { $('jd').value = ''; updateInputMeta(); $('jd').focus(); });
     $('clearResume').addEventListener('click', function () { $('resume').value = ''; updateInputMeta(); $('resume').focus(); });
     $('clearAll').addEventListener('click', function () {
-      $('jd').value = ''; $('resume').value = ''; updateInputMeta(); showMsg('');
+      $('jd').value = ''; $('resume').value = ''; $('extraKw').value = ''; updateInputMeta(); showMsg('');
       $('results').classList.add('hidden'); state.job = null; state.picks = {};
       window.scrollTo({ top: $('workspace').offsetTop - 70, behavior: reduceMotion ? 'auto' : 'smooth' });
       toast('Cleared');
     });
     $('heroDemo').addEventListener('click', function () { runDemo('en', true); });
 
+    $('otherChips').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-addkw]');
+      if (!b) return;
+      var kw = b.getAttribute('data-addkw'), have = parseExtras().map(function (s) { return s.toLowerCase(); });
+      if (have.indexOf(kw.toLowerCase()) === -1) $('extraKw').value = (parseExtras().concat(kw)).join(', ');
+      analyze({ scroll: false, keepPicks: true });
+      toast('"' + kw + '" is now scored');
+    });
+    $('extraKw').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); analyze({ keepPicks: true, scroll: false }); } });
     $('missingList').addEventListener('change', onListChange);
     $('missingList').addEventListener('input', onListInput);
 
@@ -309,7 +347,12 @@
     });
 
     var demo = new URLSearchParams(window.location.search).get('demo');
-    if (demo === 'en' || demo === 'de') runDemo(demo, false);
+    var extra = new URLSearchParams(window.location.search).get('extra');
+    if (demo === 'en' || demo === 'de') {
+      setSample(demo); setSample('resume');
+      if (extra) $('extraKw').value = extra;
+      analyze({ scroll: false });
+    }
     updateInputMeta();
   }
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ResumeFit: match your resume to any job post</title>
-  <meta name="description" content="Paste a job description and your resume. ResumeFit shows which keywords the job asks for, what your resume is missing, and helps you add only what you can truly claim. English and German. No AI, no uploads.">
+  <meta name="description" content="Paste a job description and your resume. ResumeFit shows which skills the job asks for, what your resume is missing, and helps you add only what you can truly claim. Built for IT, engineering, office, banking, architecture and more. English and German. No AI, no uploads.">
   <meta name="robots" content="noindex">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%236366f1'/%3E%3Cstop offset='1' stop-color='%2322d3ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='24' fill='url(%23g)'/%3E%3Cpath d='M28 52l16 16 28-34' fill='none' stroke='white' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
@@ -39,7 +39,7 @@
     <section class="hero wrap">
       <p class="eyebrow">Keyword matching for job applications</p>
       <h1>Match your resume to the job post. <span class="grad">Honestly.</span></h1>
-      <p class="sub">Paste a job description and your resume. ResumeFit finds the skills the job asks for, shows what your resume is missing, and helps you add only what you can truly claim. Works with English and German job posts.</p>
+      <p class="sub">Paste a job description and your resume. ResumeFit finds the skills the job asks for, shows what your resume is missing, and helps you add only what you can truly claim. Works with English and German job posts, for IT and engineering as well as office, banking, architecture and civil engineering roles.</p>
       <div class="hero-cta">
         <a class="btn btn-primary" href="#workspace">Start matching</a>
         <button class="btn btn-ghost" id="heroDemo" type="button">See a live example</button>
@@ -70,6 +70,11 @@
             <span class="badge lang hidden" id="jdLang"></span>
           </div>
           <textarea id="jd" spellcheck="false" placeholder="Paste the job description here (English or German)..." aria-label="Job description"></textarea>
+          <div class="extra">
+            <label for="extraKw">Extra keywords for this job <span class="opt">(optional)</span></label>
+            <input id="extraKw" type="text" placeholder="e.g. Kubernetes, Terraform, ITIL" autocomplete="off" spellcheck="false">
+            <p class="hint small">Skills the job asks for that the library may not know. Separate them with commas. They are checked against your resume and count as key requirements.</p>
+          </div>
           <div class="panel-foot">
             <span class="count" id="jdCount">0 characters</span>
             <div class="mini-actions">
@@ -134,6 +139,7 @@
             <h2 id="scoreTitle">Match score</h2>
             <p class="score-sub" id="scoreSub"></p>
             <div class="delta hidden" id="scoreDelta"></div>
+            <p class="caveat hidden" id="scoreCaveat"></p>
             <ul class="legend-stats" id="scoreStats"></ul>
           </div>
         </div>
@@ -162,9 +168,9 @@
           <h2>Already on your resume <span class="count-pill good" id="matchedCount">0</span></h2>
           <div id="matchedChips" class="chips"></div>
         </div>
-        <div class="card">
-          <h2>Other terms in the post <span class="count-pill" id="otherCount">0</span></h2>
-          <p class="hint">Frequent words that are not in the skills library. They are not part of the score. Use your judgement.</p>
+        <div class="card" id="uncheckedCard">
+          <h2>Not checked by the library <span class="count-pill" id="otherCount">0</span></h2>
+          <p class="hint">Terms in the post that the skills library does not know: acronyms, tool names and repeated phrases. They are <b>not part of the score</b>. Press <b>+ Score it</b> to check one against your resume and include it.</p>
           <div id="otherChips" class="chips"></div>
         </div>
       </div>
@@ -194,12 +200,12 @@
         <p class="hint">A rule-based matcher you can read and verify. No AI model, no server.</p>
       </div>
       <div class="how-grid">
-        <div class="card how-card"><span class="how-ico">01</span><h3>Skills library</h3><p>A built-in library of <b id="libCount">80+</b> analytics, data, marketing and business skills. Each one knows its English and German spellings.</p></div>
+        <div class="card how-card"><span class="how-ico">01</span><h3>Skills library</h3><p>A built-in library of <b id="libCount">200+</b> skills across IT, data, marketing, office work, banking, architecture and civil engineering. Each one knows its English and German spellings.</p></div>
         <div class="card how-card"><span class="how-ico">02</span><h3>Cross-language matching</h3><p>A German post that says <i>DSGVO</i> matches an English resume that says <i>GDPR</i>, because both belong to the same skill.</p></div>
         <div class="card how-card"><span class="how-ico">03</span><h3>Reads the structure</h3><p>Headings like <i>Requirements</i> or <i>Von Vorteil</i> separate must-haves from nice-to-haves. <i>About us</i> and <i>Benefits</i> are ignored.</p></div>
         <div class="card how-card"><span class="how-ico">04</span><h3>Honest by design</h3><p>It suggests and you decide. Nothing is added without your confirmation, and additions are highlighted so you can review them.</p></div>
       </div>
-      <p class="limits"><b>Limits.</b> Keyword matching is one signal, not a guarantee. Recruiters read resumes too, and fit, level and language matter as much as wording. The score compares words, not quality.</p>
+      <p class="limits"><b>Limits.</b> Keyword matching is one signal, not a guarantee. Recruiters read resumes too, and fit, level and language matter as much as wording. The score compares words, not quality, and it only covers skills the library recognises. Terms it does not know are listed as "not checked", and you can add your own keywords. The library is a starting point: someone from the profession should check it.</p>
     </section>
   </main>
 
@@ -212,6 +218,10 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="src/dictionary.js"></script>
+  <script src="src/dictionary-it.js"></script>
+  <script src="src/dictionary-office.js"></script>
+  <script src="src/dictionary-finance.js"></script>
+  <script src="src/dictionary-building.js"></script>
   <script src="src/engine.js"></script>
   <script src="src/samples.js"></script>
   <script src="src/app.js"></script>
