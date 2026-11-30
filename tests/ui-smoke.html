@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<!--
+  UI smoke test. Loads the real app in an iframe, clicks through it like a user,
+  and writes a JSON report into #report. Serve the project folder over http and
+  open /tests/ui-smoke.html?w=1280 (or w=390 for a phone-width check).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>ResumeFit UI smoke test</title>
+  <style>
+    body { margin: 0; background: #222; color: #ddd; font: 12px monospace; }
+    iframe { display: block; border: 0; background: #080b17; }
+    #report { white-space: pre-wrap; padding: 8px; }
+  </style>
+</head>
+<body>
+  <iframe id="app" title="app"></iframe>
+  <pre id="report">running...</pre>
+  <script>
+    (function () {
+      var params = new URLSearchParams(location.search);
+      var w = parseInt(params.get('w') || '1280', 10);
+      var demo = params.get('demo') || 'en';
+      var h = parseInt(params.get('h') || '2600', 10);
+      var frame = document.getElementById('app');
+      frame.style.width = w + 'px';
+      frame.style.height = h + 'px';
+      var report = { width: w, demo: demo, checks: [], errors: [] };
+      function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+      function check(name, ok, detail) { report.checks.push({ name: name, ok: !!ok, detail: detail === undefined ? '' : String(detail) }); }
+
+      frame.addEventListener('load', async function () {
+        try {
+          var win = frame.contentWindow, doc = frame.contentDocument;
+          win.addEventListener('error', function (e) { report.errors.push(e.message); });
+          await sleep(1500);
+          var $ = function (id) { return doc.getElementById(id); };
+          function fire(el, type) { el.dispatchEvent(new win.Event(type, { bubbles: true })); }
+
+          check('results are visible after ?demo=' + demo, !$('results').classList.contains('hidden'));
+          check('no horizontal overflow at ' + w + 'px', doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1, doc.documentElement.scrollWidth + ' vs ' + doc.documentElement.clientWidth);
+          var base = parseInt($('scoreNum').getAttribute('data-v'), 10);
+          var cards = doc.querySelectorAll('.kw-card');
+          check('score is a number between 1 and 99', base > 0 && base < 100, base);
+          check('missing-skill cards are rendered', cards.length > 3, cards.length);
+          check('language badges show', /post/.test($('jdLang').textContent) && /resume/.test($('resumeLang').textContent), $('jdLang').textContent + ' / ' + $('resumeLang').textContent);
+          check('no highlighted additions before any confirmation', $('outPre').querySelectorAll('mark').length === 0);
+          check('output starts equal to the pasted resume', $('outPre').textContent === $('resume').value);
+
+          // 1. confirm a skill for the skills list
+          var cb = doc.querySelector('[data-have="adobe-analytics"]') || cards[0].querySelector('[data-have]');
+          var firstId = cb.getAttribute('data-have');
+          cb.checked = true; fire(cb, 'change');
+          await sleep(900);
+          var s1 = parseInt($('scoreNum').getAttribute('data-v'), 10);
+          check('confirming a skill raises the score', s1 > base, base + ' -> ' + s1);
+          check('delta badge appears', !$('scoreDelta').classList.contains('hidden'), $('scoreDelta').textContent);
+          check('options panel opens for the confirmed skill', !cb.closest('.kw-card').querySelector('.opts').classList.contains('hidden'));
+          var marks1 = Array.prototype.map.call($('outPre').querySelectorAll('mark'), function (m) { return m.textContent; });
+          check('the confirmed skill is highlighted in the output', marks1.length === 1 && /Adobe Analytics/.test(marks1[0]), JSON.stringify(marks1));
+          check('the skill sits on the Skills line', /GDPR, Adobe Analytics/.test($('outPre').textContent) || /Adobe Analytics/.test($('outPre').textContent.split('\n')[7] || ''), ($('outPre').textContent.split('\n')[7] || ''));
+
+          // 2. confirm another skill, placed as a summary sentence
+          var cb2 = doc.querySelector('[data-have="consent"]');
+          cb2.checked = true; fire(cb2, 'change');
+          var radio = doc.querySelector('input[data-place="consent"][value="summary"]');
+          radio.checked = true; fire(radio, 'change');
+          await sleep(300);
+          var sentenceBox = doc.querySelector('[data-sentence="consent"]');
+          check('summary placement shows the editable sentence', !sentenceBox.classList.contains('hidden'));
+          sentenceBox.value = 'Advised clients on consent management.';
+          fire(sentenceBox, 'input');
+          await sleep(300);
+          var out = $('outPre').textContent;
+          check('the edited sentence lands in the summary paragraph', /engineering teams\. Advised clients on consent management\./.test(out), out.split('\n')[4]);
+          check('unconfirmed skills were NOT added', !/Looker|Stakeholder|Python|Tealium|Scrum|Communication/.test($('outPre').querySelectorAll('mark').length ? Array.prototype.map.call($('outPre').querySelectorAll('mark'), function (m) { return m.textContent; }).join(' ') : ''));
+          var s2 = parseInt($('scoreNum').getAttribute('data-v'), 10);
+          check('score rises again with the second skill', s2 > s1, s1 + ' -> ' + s2);
+
+          // 3. un-confirm and undo
+          cb.checked = false; fire(cb, 'change');
+          await sleep(300);
+          check('un-ticking removes that addition', $('outPre').querySelectorAll('mark').length === 1);
+          $('resetBtn').click();
+          await sleep(500);
+          check('"Undo all changes" restores the original', $('outPre').querySelectorAll('mark').length === 0 && $('outPre').textContent === $('resume').value && parseInt($('scoreNum').getAttribute('data-v'), 10) === base);
+
+          // 4. keep one addition for the screenshot
+          var again = doc.querySelector('[data-have="' + firstId + '"]'); again.checked = true; fire(again, 'change');
+          var c2 = doc.querySelector('[data-have="consent"]'); c2.checked = true; fire(c2, 'change');
+          await sleep(900);
+
+          // 5. errors and clearing
+          check('no script errors', report.errors.length === 0, report.errors.join(' | '));
+          $('clearAll').click();
+          await sleep(300);
+          check('"Clear everything" hides the results and empties the inputs', $('results').classList.contains('hidden') && $('jd').value === '' && $('resume').value === '');
+          $('analyzeBtn').click();
+          check('analyzing with empty inputs shows a helpful message', !$('msg').classList.contains('hidden') && /job description/i.test($('msg').textContent), $('msg').textContent);
+
+          // restore a populated state for the screenshot
+          win.location.href = frame.src;
+        } catch (e) {
+          report.errors.push(String(e && e.stack || e));
+        }
+        var failed = report.checks.filter(function (c) { return !c.ok; });
+        report.summary = report.checks.length - failed.length + ' passed, ' + failed.length + ' failed, ' + report.errors.length + ' errors';
+        document.getElementById('report').textContent = JSON.stringify(report, null, 1);
+        document.title = 'DONE';
+      }, { once: true });
+
+      frame.src = '../index.html?demo=' + demo;
+    })();
+  </script>
+</body>
+</html>

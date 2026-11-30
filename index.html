@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ResumeFit: match your resume to any job post</title>
+  <meta name="description" content="Paste a job description and your resume. ResumeFit shows which keywords the job asks for, what your resume is missing, and helps you add only what you can truly claim. English and German. No AI, no uploads.">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%236366f1'/%3E%3Cstop offset='1' stop-color='%2322d3ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='24' fill='url(%23g)'/%3E%3Cpath d='M28 52l16 16 28-34' fill='none' stroke='white' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="bg" aria-hidden="true">
+    <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
+    <span class="grid-fade"></span>
+  </div>
+
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a class="logo" href="#top" aria-label="ResumeFit home">
+        <span class="logo-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path d="M5 12.5l4.5 4.5L19 7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="logo-text">ResumeFit</span>
+      </a>
+      <nav class="nav-links" aria-label="Sections">
+        <a href="#workspace">Try it</a>
+        <a href="#how">How it works</a>
+        <span class="privacy-pill" title="Everything runs in your browser. Nothing is uploaded or stored.">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 10V8a5 5 0 0110 0v2m-11 0h12v10H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          Private by design
+        </span>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero wrap">
+      <p class="eyebrow">Keyword matching for job applications</p>
+      <h1>Match your resume to the job post. <span class="grad">Honestly.</span></h1>
+      <p class="sub">Paste a job description and your resume. ResumeFit finds the skills the job asks for, shows what your resume is missing, and helps you add only what you can truly claim. Works with English and German job posts.</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="#workspace">Start matching</a>
+        <button class="btn btn-ghost" id="heroDemo" type="button">See a live example</button>
+      </div>
+      <ul class="trust" aria-label="Key facts">
+        <li><b>No AI.</b> Transparent, rule-based matching</li>
+        <li><b>No uploads.</b> Runs in your browser</li>
+        <li><b>No storage.</b> Close the tab and it is gone</li>
+        <li><b>EN + DE.</b> Cross-language matching</li>
+      </ul>
+    </section>
+
+    <!-- Workspace -->
+    <section id="workspace" class="wrap">
+      <ol class="steps" aria-label="How to use">
+        <li><span>1</span> Paste the job post</li>
+        <li><span>2</span> Paste your resume</li>
+        <li><span>3</span> Review, confirm, copy</li>
+      </ol>
+
+      <div class="panels">
+        <div class="card panel">
+          <div class="panel-head">
+            <div>
+              <h2>Job description</h2>
+              <p class="hint">Copy the full text of the posting, including the headings.</p>
+            </div>
+            <span class="badge lang hidden" id="jdLang"></span>
+          </div>
+          <textarea id="jd" spellcheck="false" placeholder="Paste the job description here (English or German)..." aria-label="Job description"></textarea>
+          <div class="panel-foot">
+            <span class="count" id="jdCount">0 characters</span>
+            <div class="mini-actions">
+              <button class="chip-btn" type="button" id="sampleEN">Sample (EN)</button>
+              <button class="chip-btn" type="button" id="sampleDE">Sample (DE)</button>
+              <button class="chip-btn quiet" type="button" id="clearJd">Clear</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card panel">
+          <div class="panel-head">
+            <div>
+              <h2>Your resume</h2>
+              <p class="hint">Plain text works best. Keep your section headings (Skills, Experience).</p>
+            </div>
+            <span class="badge lang hidden" id="resumeLang"></span>
+          </div>
+          <textarea id="resume" spellcheck="false" placeholder="Paste your resume here..." aria-label="Resume"></textarea>
+          <div class="panel-foot">
+            <span class="count" id="resumeCount">0 characters</span>
+            <div class="mini-actions">
+              <button class="chip-btn" type="button" id="sampleResume">Sample resume</button>
+              <button class="chip-btn quiet" type="button" id="clearResume">Clear</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="analyze-row">
+        <button class="btn btn-primary btn-lg" type="button" id="analyzeBtn">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Analyze match
+        </button>
+        <span class="kbd-hint">or press <kbd>Ctrl</kbd> / <kbd>&#8984;</kbd> + <kbd>Enter</kbd></span>
+        <button class="btn btn-ghost" type="button" id="clearAll">Clear everything</button>
+      </div>
+      <p class="msg hidden" id="msg" role="alert"></p>
+    </section>
+
+    <!-- Results -->
+    <section id="results" class="wrap hidden" aria-live="polite">
+      <div class="results-grid">
+        <div class="card score-card">
+          <div class="ring-wrap">
+            <svg class="ring" viewBox="0 0 140 140" aria-hidden="true">
+              <defs>
+                <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#6366f1"/>
+                  <stop offset="1" stop-color="#22d3ee"/>
+                </linearGradient>
+              </defs>
+              <circle class="ring-bg" cx="70" cy="70" r="54"/>
+              <circle class="ring-fg" id="ringFg" cx="70" cy="70" r="54" transform="rotate(-90 70 70)"/>
+            </svg>
+            <div class="ring-label">
+              <span class="ring-num" id="scoreNum">0</span><span class="ring-pct">%</span>
+              <span class="ring-cap">match</span>
+            </div>
+          </div>
+          <div class="score-info">
+            <h2 id="scoreTitle">Match score</h2>
+            <p class="score-sub" id="scoreSub"></p>
+            <div class="delta hidden" id="scoreDelta"></div>
+            <ul class="legend-stats" id="scoreStats"></ul>
+          </div>
+        </div>
+
+        <div class="card cat-card">
+          <h2>By area</h2>
+          <p class="hint">How much of what the job asks for is already on your resume.</p>
+          <div id="catBars" class="cat-bars"></div>
+        </div>
+      </div>
+
+      <div class="card honest">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8.5 12l2.5 2.5L15.5 9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <p><b>Only add what is true.</b> ResumeFit never changes your resume by itself. Tick a skill only if you really have that experience, and be ready to talk about it in an interview.</p>
+      </div>
+
+      <div class="section-head">
+        <h2>Missing from your resume <span class="count-pill" id="missingCount">0</span></h2>
+        <p class="hint">Key requirements come first. Confirm the ones you can truthfully claim and choose where they go.</p>
+      </div>
+      <div id="missingList" class="missing-list"></div>
+      <p class="empty hidden" id="missingEmpty">Nothing missing. Every skill the job asks for is already on your resume.</p>
+
+      <div class="two-col">
+        <div class="card">
+          <h2>Already on your resume <span class="count-pill good" id="matchedCount">0</span></h2>
+          <div id="matchedChips" class="chips"></div>
+        </div>
+        <div class="card">
+          <h2>Other terms in the post <span class="count-pill" id="otherCount">0</span></h2>
+          <p class="hint">Frequent words that are not in the skills library. They are not part of the score. Use your judgement.</p>
+          <div id="otherChips" class="chips"></div>
+        </div>
+      </div>
+
+      <div class="card output" id="outputCard">
+        <div class="output-head">
+          <div>
+            <h2>Your updated resume</h2>
+            <p class="hint" id="outHint">Additions you confirm appear here, highlighted. Copy it back into your resume.</p>
+          </div>
+          <div class="output-actions">
+            <button class="btn btn-primary" type="button" id="copyBtn">Copy resume</button>
+            <button class="btn btn-ghost" type="button" id="dlBtn">Download .txt</button>
+            <button class="btn btn-ghost" type="button" id="copyKwBtn">Copy missing keywords</button>
+            <button class="btn btn-ghost quiet" type="button" id="resetBtn">Undo all changes</button>
+          </div>
+        </div>
+        <pre class="resume-out" id="outPre" tabindex="0" aria-label="Updated resume"></pre>
+      </div>
+    </section>
+
+    <!-- How it works -->
+    <section id="how" class="wrap">
+      <div class="section-head center">
+        <p class="eyebrow">Under the hood</p>
+        <h2>How ResumeFit works</h2>
+        <p class="hint">A rule-based matcher you can read and verify. No AI model, no server.</p>
+      </div>
+      <div class="how-grid">
+        <div class="card how-card"><span class="how-ico">01</span><h3>Skills library</h3><p>A built-in library of <b id="libCount">80+</b> analytics, data, marketing and business skills. Each one knows its English and German spellings.</p></div>
+        <div class="card how-card"><span class="how-ico">02</span><h3>Cross-language matching</h3><p>A German post that says <i>DSGVO</i> matches an English resume that says <i>GDPR</i>, because both belong to the same skill.</p></div>
+        <div class="card how-card"><span class="how-ico">03</span><h3>Reads the structure</h3><p>Headings like <i>Requirements</i> or <i>Von Vorteil</i> separate must-haves from nice-to-haves. <i>About us</i> and <i>Benefits</i> are ignored.</p></div>
+        <div class="card how-card"><span class="how-ico">04</span><h3>Honest by design</h3><p>It suggests and you decide. Nothing is added without your confirmation, and additions are highlighted so you can review them.</p></div>
+      </div>
+      <p class="limits"><b>Limits.</b> Keyword matching is one signal, not a guarantee. Recruiters read resumes too, and fit, level and language matter as much as wording. The score compares words, not quality.</p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <p><b>ResumeFit</b>: runs entirely in your browser. Your texts are never sent anywhere and never stored. Sample data is fictional.</p>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="src/dictionary.js"></script>
+  <script src="src/engine.js"></script>
+  <script src="src/samples.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>
