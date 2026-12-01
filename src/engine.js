@@ -193,12 +193,40 @@
         insertion: best
       };
     });
-    // 4. keywords the user added: always scored as key requirements
     var maskedExtra = [];
+
+    // 3b. saved vocabulary: words the user taught the tool earlier (from their keywords file).
+    //     They only count when THIS post uses them, so a long saved list never changes a score by itself.
+    ((opts && opts.vocab) || []).forEach(function (raw) {
+      var kw = cleanKeyword(raw);
+      if (!kw || libraryEntryFor(kw) >= 0) return;      // empty, or the library knows it already
+      var rx = buildRx(kw), m, seenLine = {}, count = 0, isKey = false, any = false;
+      rx.lastIndex = 0;
+      while ((m = rx.exec(text)) !== null) {
+        if (m[0].length === 0) { rx.lastIndex++; continue; }
+        var overlap = false;
+        for (var i = m.index; i < m.index + m[0].length; i++) { if (taken[i]) { overlap = true; break; } }
+        if (overlap) continue;                           // already part of a library skill
+        var li = lineOf[m.index], ctx = lines[li].ctx;
+        if (ctx === 'ignore') continue;
+        if (ctx === 'must' && clauseIsNice(text, m.index)) ctx = 'nice';
+        any = true;
+        maskedExtra.push([m.index, m.index + m[0].length]);
+        if (ctx === 'must') isKey = true;
+        if (!seenLine[li]) { seenLine[li] = true; count++; }
+      }
+      if (!any) return;
+      var vid = 'x:' + kw.toLowerCase();
+      if (terms.some(function (t) { return t.id === vid; })) return;
+      terms.push({ ei: -1, entry: makeCustom(kw), id: vid, label: kw, display: kw, cat: 'Your keywords',
+        weight: isKey ? 'key' : 'bonus', count: count, insertion: kw, custom: true, saved: true });
+    });
+
+    // 4. keywords the user added: always scored as key requirements
     var seenExtra = {};
     ((opts && opts.extra) || []).forEach(function (raw) {
-      var kw = String(raw || '').trim().replace(/\s+/g, ' ');
-      if (kw.length < 2 || kw.length > 40) return;
+      var kw = cleanKeyword(raw);
+      if (!kw) return;
       var key = kw.toLowerCase();
       if (seenExtra[key]) return;
       seenExtra[key] = true;
@@ -212,8 +240,10 @@
           cat: ent.cat, weight: 'key', count: 0, insertion: kw, userAdded: true });
         return;
       }
-      var rx = buildRx(kw);                            // a skill only this user cares about
-      var custom = { id: 'x:' + key, label: kw, de: null, cat: 'Your keywords', aliases: [kw], custom: true, _rx: [{ alias: kw, rx: rx }] };
+      var already = terms.filter(function (t) { return t.id === 'x:' + key; })[0];
+      if (already) { already.weight = 'key'; already.userAdded = true; return; }   // also a saved word
+      var custom = makeCustom(kw);                     // a skill only this user cares about
+      var rx = custom._rx[0].rx;
       var seenLine = {}, count = 0, m;
       rx.lastIndex = 0;
       while ((m = rx.exec(text)) !== null) {
@@ -237,6 +267,118 @@
     var others = extractUnchecked(masked.join(''), text, lines, lineOf, lang);
 
     return { lang: lang, terms: terms, others: others, length: text.length };
+  }
+
+  // ------------------------------------------------------ keywords the user owns
+  // Trim, collapse spaces, drop control characters. Returns '' when unusable.
+  function cleanKeyword(raw, max) {
+    var s = String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
+    return (s.length < 2 || s.length > (max || 40)) ? '' : s;
+  }
+
+  function makeCustom(kw) {
+    return { id: 'x:' + kw.toLowerCase(), label: kw, de: null, cat: 'Your keywords', aliases: [kw], custom: true,
+      _rx: [{ alias: kw, rx: buildRx(kw) }] };
+  }
+
+  // Does the skills library already know this word?
+  function knows(kw) {
+    var c = cleanKeyword(kw);
+    return !!c && libraryEntryFor(c) >= 0;
+  }
+
+  // Read a keywords file the user saved earlier. Never trusts the file: it is only data.
+  function parseKeywordsFile(text) {
+    var data;
+    try { data = JSON.parse(text); } catch (e) { return { error: 'This is not a ResumeFit keywords file (it could not be read).' }; }
+    if (!data || typeof data !== 'object' || data.app !== 'ResumeFit' || (!Array.isArray(data.keywords) && !Array.isArray(data.skills))) {
+      return { error: 'This file does not look like a ResumeFit keywords file.' };
+    }
+    var keywords = [], skills = [], seenK = {}, seenS = {};
+    (Array.isArray(data.keywords) ? data.keywords : []).slice(0, 500).forEach(function (k) {
+      var name = cleanKeyword(k && typeof k === 'object' ? k.name : k);
+      if (!name || seenK[name.toLowerCase()]) return;
+      seenK[name.toLowerCase()] = true;
+      keywords.push(name);
+    });
+    (Array.isArray(data.skills) ? data.skills : []).slice(0, 500).forEach(function (s) {
+      if (!s || typeof s !== 'object') return;
+      var id = String(s.id == null ? '' : s.id).replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, '').trim().slice(0, 80);
+      if (!id || seenS[id]) return;
+      seenS[id] = true;
+      skills.push({ id: id, name: cleanKeyword(s.name, 60) || id });
+    });
+    return { keywords: keywords, skills: skills };
+  }
+
+  // The text of the file the user keeps. Contains keywords and skill names only, never resume or job text.
+  function buildKeywordsFile(data) {
+    var clean = parseKeywordsFile(JSON.stringify({ app: 'ResumeFit', keywords: (data && data.keywords) || [], skills: (data && data.skills) || [] }));
+    return JSON.stringify({
+      app: 'ResumeFit',
+      version: 1,
+      saved: new Date().toISOString().slice(0, 10),
+      note: 'Your own keywords and the skills you confirmed. Keep this file on your computer. It contains no resume text and no job post text.',
+      keywords: clean.keywords,
+      skills: clean.skills
+    }, null, 2);
+  }
+
+  function slugify(s) {
+    return s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'term';
+  }
+
+  // The areas the library uses, for the "area" drop-down.
+  function areas() {
+    var seen = {};
+    DICT.forEach(function (e) { if (!e.custom) seen[e.cat] = true; });
+    return Object.keys(seen).sort();
+  }
+
+  // A ready-to-save library file (src/dictionary-mine.js) from the user's own keywords.
+  // Words the library already knows are left out, except entries from an earlier copy of this same file.
+  function buildLibraryFile(keywords, area) {
+    var areaName = cleanKeyword(area, 60) || 'Your keywords';
+    var used = {}, seen = {}, entries = [];
+    (keywords || []).forEach(function (raw) {
+      var kw = cleanKeyword(raw);
+      if (!kw || seen[kw.toLowerCase()]) return;
+      seen[kw.toLowerCase()] = true;
+      var ei = libraryEntryFor(kw);
+      if (ei >= 0 && DICT[ei].id.indexOf('mine-') !== 0) return;
+      var base = 'mine-' + slugify(kw), id = base, n = 2;
+      while (used[id]) { id = base + '-' + (n++); }
+      used[id] = true;
+      entries.push('    e(' + JSON.stringify(id) + ', ' + JSON.stringify(kw) + ', AREA, [' + JSON.stringify(kw) + '])');
+    });
+    return [
+      '/*',
+      ' * dictionary-mine.js: your own words, written by ResumeFit.',
+      ' *',
+      ' * ' + entries.length + (entries.length === 1 ? ' word' : ' words') + ' from your saved keywords. Each word becomes a skill in the library:',
+      ' * it is recognised in every job post and checked against your resume.',
+      ' *',
+      ' * To use it: replace the contents of src/dictionary-mine.js with this text and upload the file.',
+      ' * To change it later: load your keywords file in ResumeFit and copy a new version.',
+      ' */',
+      '(function (root) {',
+      "  'use strict';",
+      '',
+      '  var AREA = ' + JSON.stringify(areaName) + ';',
+      '',
+      '  function e(id, label, cat, aliases, de) {',
+      '    return { id: id, label: label, de: de || null, cat: cat, aliases: aliases };',
+      '  }',
+      '',
+      '  var pack = [',
+      entries.join(',\n'),
+      '  ];',
+      '',
+      '  root.ResumeFitDictionary = (root.ResumeFitDictionary || []).concat(pack);',
+      "})(typeof globalThis !== 'undefined' ? globalThis : this);",
+      ''
+    ].join('\n');
   }
 
   // Which library entry is exactly this text? (so "kubernetes" is not added twice)
@@ -513,6 +655,11 @@
     findSections: findSections,
     detectLanguage: detectLanguage,
     sentenceFor: sentenceFor,
+    knows: knows,
+    areas: areas,
+    parseKeywordsFile: parseKeywordsFile,
+    buildKeywordsFile: buildKeywordsFile,
+    buildLibraryFile: buildLibraryFile,
     size: { skills: DICT.length }
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

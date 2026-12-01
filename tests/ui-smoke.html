@@ -28,7 +28,10 @@
       frame.style.height = h + 'px';
       var report = { width: w, demo: demo, checks: [], errors: [] };
       function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-      function check(name, ok, detail) { report.checks.push({ name: name, ok: !!ok, detail: detail === undefined ? '' : String(detail) }); }
+      function check(name, ok, detail) {
+        report.checks.push({ name: name, ok: !!ok, detail: detail === undefined ? '' : String(detail) });
+        document.getElementById('report').textContent = 'running... last check (' + report.checks.length + '): ' + name;   // shows where a stalled run stopped
+      }
 
       frame.addEventListener('load', async function () {
         try {
@@ -131,6 +134,99 @@
           $('analyzeBtn').click();
           await sleep(400);
           check('phase 2: a post with no known skills gives guidance and no score', $('results').classList.contains('hidden') && !$('msg').classList.contains('hidden') && /None of the library skills/.test($('msg').textContent) && /Extra keywords/.test($('msg').textContent), $('msg').textContent);
+
+          // ---- phase 3: the "My keywords" file (save, load, saved tags, library file) ----
+          var downloads = [], savedBlob = null, copied = '';
+          win.HTMLAnchorElement.prototype.click = function () { downloads.push(this.download || ''); };
+          win.URL.createObjectURL = function (b) { savedBlob = b; return 'blob:resumefit-test'; };
+          win.URL.revokeObjectURL = function () {};
+          Object.defineProperty(win.navigator, 'clipboard', { configurable: true, value: { writeText: function (tx) { copied = tx; return Promise.resolve(); } } });
+          // Reading a file is real asynchronous work, and the headless browser's clock runs ahead of it.
+          // Pending network requests pause that clock, so wait by pinging this server until the page shows the result.
+          async function waitUntil(done) {
+            for (var i = 0; i < 400 && !done(); i++) {
+              try { await fetch('ui-smoke.html?ping=' + i, { cache: 'no-store' }); } catch (err) { /* keep waiting */ }
+            }
+            return done();
+          }
+          async function loadFile(name, text, done) {
+            var dt = new win.DataTransfer();
+            dt.items.add(new win.File([text], name, { type: 'application/json' }));
+            $('kwFile').files = dt.files;
+            fire($('kwFile'), 'change');
+            await waitUntil(done);
+            await sleep(100);
+          }
+          $('jd').value = 'Data Analyst (m/f/d)\n\nRequirements\n- Churn analysis and SQL\n- Experience with ArchiMate modelling\n\nNice to have\n- Snowpipe';
+          $('resume').value = 'Sam Example\n\nSKILLS\nJava, Git';
+          fire($('jd'), 'input'); fire($('resume'), 'input');
+          $('extraKw').value = 'ArchiMate';
+          $('analyzeBtn').click();
+          await sleep(900);
+          var churnBox = doc.querySelector('[data-have="churn"]'), archBox = doc.querySelector('[data-have="x:archimate"]');
+          check('phase 3: churn analysis and the custom keyword show as missing', !!churnBox && !!archBox);
+          churnBox.checked = true; fire(churnBox, 'change');
+          archBox.checked = true; fire(archBox, 'change');
+          await sleep(300);
+          check('phase 3: unsaved items are flagged in the status line', /not saved to a file yet/.test($('kwStatus').textContent), $('kwStatus').textContent);
+          $('kwSave').click();
+          await sleep(700);
+          check('phase 3: Save file downloads resumefit-my-keywords.json', downloads.indexOf('resumefit-my-keywords.json') !== -1, downloads.join(','));
+          var fileText = null;
+          if (savedBlob) { savedBlob.text().then(function (v) { fileText = v; }); await waitUntil(function () { return fileText !== null; }); }
+          fileText = fileText || '';
+          var fileJson = {}; try { fileJson = JSON.parse(fileText); } catch (e) {}
+          check('phase 3: the file holds the new word and both confirmed skills', !!fileJson.keywords && fileJson.keywords.indexOf('ArchiMate') !== -1 && fileJson.skills.some(function (s) { return s.id === 'churn'; }) && fileJson.skills.some(function (s) { return s.id === 'x:archimate'; }), fileText.slice(0, 300));
+          check('phase 3: the file contains no resume text and no job post text', fileText.indexOf('Sam Example') === -1 && fileText.indexOf('Java') === -1 && fileText.indexOf('Data Analyst') === -1 && fileText.indexOf('Requirements') === -1);
+          check('phase 3: after saving, nothing is pending', !/not saved to a file yet/.test($('kwStatus').textContent), $('kwStatus').textContent);
+
+          $('kwClear').click();
+          await sleep(300);
+          check('phase 3: Clear list empties the list', $('kwList').children.length === 0 && $('kwCount').textContent === '0');
+          await loadFile('resumefit-my-keywords.json', fileText, function () { return $('kwList').textContent.indexOf('ArchiMate') !== -1; });
+          check('phase 3: Load file brings the words and skills back', $('kwList').textContent.indexOf('ArchiMate') !== -1 && /Churn analysis/.test($('kwList').textContent), $('kwList').textContent);
+          check('phase 3: the status names the loaded file', /resumefit-my-keywords\.json/.test($('kwStatus').textContent), $('kwStatus').textContent);
+
+          $('extraKw').value = '';
+          $('jd').value = 'Analyst (m/f/d)\n\nRequirements\n- Churn analysis, SQL\n- ArchiMate\n\nNice to have\n- Snowpipe\n\nAbout us\nWe like ArchiMate too.';
+          $('analyzeBtn').click();
+          await sleep(900);
+          var churnCard = doc.querySelector('[data-id="churn"]'), archCard = doc.querySelector('[data-id="x:archimate"]');
+          check('phase 3: a saved word is recognised in a new post and tagged', !!archCard && /Saved keyword/.test(archCard.textContent), archCard && archCard.textContent.slice(0, 140));
+          check('phase 3: a skill confirmed before is tagged "You confirmed this before"', !!churnCard && /You confirmed this before/.test(churnCard.textContent));
+          check('phase 3: a mention under "About us" is not counted for a saved word', !!archCard && /mentioned 1 time /.test(archCard.textContent + ' '), archCard && archCard.textContent);
+          check('phase 3: saved skills are NOT ticked automatically', !doc.querySelector('[data-have="churn"]').checked && !doc.querySelector('[data-have="x:archimate"]').checked);
+          check('phase 3: a button offers to tick the saved skills', !$('addSaved').classList.contains('hidden') && /Tick my 2 saved skills/.test($('addSaved').textContent), $('addSaved').textContent);
+          var scoreBefore = parseInt($('scoreNum').getAttribute('data-v'), 10);
+          $('addSaved').click();
+          await sleep(700);
+          check('phase 3: pressing it ticks them and shows them in the resume output', doc.querySelector('[data-have="churn"]').checked && doc.querySelector('[data-have="x:archimate"]').checked && $('outPre').querySelectorAll('mark').length >= 1, $('outPre').textContent.slice(0, 200));
+          check('phase 3: the score rises after ticking', parseInt($('scoreNum').getAttribute('data-v'), 10) > scoreBefore, scoreBefore + ' -> ' + $('scoreNum').getAttribute('data-v'));
+          check('phase 3: the button hides once everything is ticked', $('addSaved').classList.contains('hidden'));
+
+          doc.querySelector('[data-rmkw="ArchiMate"]').click();
+          await sleep(700);
+          check('phase 3: removing a saved word takes it out of the analysis', !doc.querySelector('[data-id="x:archimate"]'));
+          check('phase 3: removing flags the list as changed', /changed the list|not saved/.test($('kwStatus').textContent), $('kwStatus').textContent);
+
+          $('extraKw').value = 'ArchiMate, Snowpipe, Kubernetes';
+          $('kwArea').value = 'Architecture & design';
+          $('kwLib').click();
+          await sleep(500);
+          check('phase 3: Copy as library file copies a dictionary file with the new words', /mine-archimate/.test(copied) && /mine-snowpipe/.test(copied) && /Architecture & design/.test(copied), copied.slice(0, 200));
+          check('phase 3: the library file leaves out words the library already knows (Kubernetes)', copied.indexOf('Kubernetes') === -1);
+          var parses = true; try { new win.Function(copied); } catch (e) { parses = false; }
+          check('phase 3: the library file is valid JavaScript', parses);
+
+          await loadFile('notes.json', 'this is not json', function () { return $('kwStatus').classList.contains('err'); });
+          check('phase 3: a file that is not JSON is rejected with a message', $('kwStatus').classList.contains('err') && /ResumeFit|read/.test($('kwStatus').textContent), $('kwStatus').textContent);
+          await loadFile('other.json', JSON.stringify({ hello: 'world' }), function () { return /does not look like/.test($('kwStatus').textContent); });
+          check('phase 3: JSON without the ResumeFit marker is rejected', $('kwStatus').classList.contains('err'), $('kwStatus').textContent);
+          var evilWord = '<img src=x onerror="window.__pwned=1">';
+          await loadFile('evil.json', JSON.stringify({ app: 'ResumeFit', version: 1, keywords: [evilWord], skills: [{ id: '"><b>x</b>', name: '<b>bold</b>' }] }), function () { return $('kwList').textContent.indexOf('<img') !== -1; });
+          check('phase 3: the booby-trapped file was actually loaded (so the next check means something)', $('kwList').textContent.indexOf('<img') !== -1 && $('kwList').textContent.indexOf('<b>bold</b>') !== -1, $('kwList').textContent.slice(0, 200));
+          check('phase 3: markup in a loaded file is shown as text and never runs', !win.__pwned && !$('kwList').querySelector('img') && !$('kwList').querySelector('b'), $('kwList').innerHTML.slice(0, 240));
+          check('phase 3: no horizontal overflow with the keywords card at ' + w + 'px', doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1, doc.documentElement.scrollWidth + ' vs ' + doc.documentElement.clientWidth);
 
         } catch (e) {
           report.errors.push(String(e && e.stack || e));

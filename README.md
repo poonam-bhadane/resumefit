@@ -3,7 +3,7 @@
 Match your resume to a job post, honestly. Paste a job description and your resume. ResumeFit finds the skills the job asks for, shows which ones your resume is missing, and helps you add only the ones you can truly claim. It works with English and German job posts, for IT and engineering as well as office, banking, architecture and civil engineering roles.
 
 - **No AI.** The matching is rule-based and you can read every rule.
-- **No uploads, no storage.** Everything runs in your browser. Your texts are never sent anywhere and nothing is saved.
+- **No uploads, no storage.** Everything runs in your browser. Your texts are never sent anywhere and the page saves nothing by itself. The only file it ever creates is the keywords file you choose to save, and that stays on your computer.
 - **Honest by design.** It never edits your resume by itself. A skill is added only after you tick "I really have this experience", and every addition is highlighted.
 - **Honest about its limits.** Terms the skills library does not know are listed as "not checked" and never scored, and you can add your own keywords.
 
@@ -32,6 +32,20 @@ To see a finished example without typing anything, open `?demo=en` (English job 
 6. Look at **Not checked by the library**. These are acronyms, tool names and repeated phrases the library does not know. They are not in the score. Press **+ Score it** on any that are real skills.
 7. For each missing skill you really have, tick the box. Choose whether it goes into your Skills list or into a Summary sentence you can edit.
 8. Copy the updated resume, or download it as a `.txt` file.
+9. Optional: press **Save file** in **My keywords** to keep the new words you added and the skills you confirmed (see below).
+
+## My keywords: keep what you learn
+
+A web page cannot write to your files by itself, so you keep a small file and hand it back to the page.
+
+- **Save file** downloads `resumefit-my-keywords.json`. It holds two lists: the **new words** you added (such as "ArchiMate"), and the **skills you confirmed** you really have (such as "Churn analysis"). It never contains resume text or job post text.
+- **Load file** reads it back next time. Then:
+  - your saved words are recognised in every new job post, but only count when that post actually uses them, so a long list never changes a score by itself;
+  - skills you confirmed before are tagged "You confirmed this before", and a **Tick my saved skills** button offers to tick them in one go. **Nothing is ever ticked for you.** You read each card, because a skill that is true for one job may not be for another.
+- The small **x** on a saved item removes it. **Clear list** empties the list in the page; a file already on your disk is not changed.
+- **Copy as library file** turns your saved words into a ready-to-save `dictionary-mine.js`. Replace the contents of `src/dictionary-mine.js` with it and upload the file: from then on the words are part of the library for everyone, no loading needed. Pick the **Area** first, so the words sit in the right group. Words the library already knows are left out.
+
+Only load keywords files that you saved yourself. A file is read as plain data and is never run as code, and it is limited to 500 words and 500 skills.
 
 ## What the library covers
 
@@ -63,6 +77,7 @@ resumefit/
 │   ├── dictionary-office.js office, reception, customer service and soft skills
 │   ├── dictionary-finance.js banking, finance and accounting
 │   ├── dictionary-building.js architecture and civil engineering
+│   ├── dictionary-mine.js   your own words (empty until you paste a generated file into it)
 │   ├── engine.js            the matching engine (pure functions, no browser needed)
 │   ├── app.js               connects the page to the engine
 │   └── samples.js           fictional demo data
@@ -78,9 +93,9 @@ resumefit/
 node tests/run-tests.js
 ```
 
-Runs about 90 checks on the engine: library integrity (no duplicate skills, no word counted twice), language detection, section handling, English and German matching, extra keywords, the "not checked" list, scoring, profession coverage, and three real public job posts. It also checks that only confirmed skills are ever added.
+Runs about 115 checks on the engine: library integrity (no duplicate skills, no word counted twice), language detection, section handling, English and German matching, extra keywords, the "not checked" list, scoring, profession coverage, and three real public job posts. It also checks that only confirmed skills are ever added, that a keywords file holds no resume text, and that a generated library file installs and works.
 
-`tests/ui-smoke.html` clicks through the real page at desktop and phone width: confirm a skill, change its placement, undo, add extra keywords, press "+ Score it", clear. Serve the folder over HTTP and open `/tests/ui-smoke.html?w=1280&demo=en` or `?w=390&demo=de`.
+`tests/ui-smoke.html` clicks through the real page at desktop and phone width: confirm a skill, change its placement, undo, add extra keywords, press "+ Score it", clear, and the whole keywords-file flow (save, clear, load, saved tags, "Tick my saved skills", remove, copy library file, rejected and booby-trapped files). Serve the folder over HTTP and open `/tests/ui-smoke.html?w=1280&demo=en` or `?w=390&demo=de`.
 
 ## Add or change skills
 

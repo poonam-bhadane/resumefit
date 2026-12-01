@@ -6,6 +6,7 @@ require('../src/dictionary-it.js');
 require('../src/dictionary-office.js');
 require('../src/dictionary-finance.js');
 require('../src/dictionary-building.js');
+require('../src/dictionary-mine.js');
 require('../src/engine.js');
 require('../src/samples.js');
 
@@ -191,6 +192,55 @@ ROLES.forEach(function (role) {
   var recall = hit.length / role.expect.length;
   check(role.name + ': recognises at least 85% of the expected skills (' + hit.length + '/' + role.expect.length + ')', recall >= 0.85, 'missing: ' + miss.join(', '));
 });
+var vm = require('vm'), fs = require('fs'), path = require('path');
+
+console.log('\nKeywords file and saved vocabulary');
+check('knows() says yes for library skills and no for new words', R.knows('Kubernetes') && !R.knows('ArchiMate') && !R.knows('x'));
+var kf = R.buildKeywordsFile({ keywords: ['ArchiMate', 'archimate', 'x', 'Snowpipe', new Array(43).join('A')], skills: [{ id: 'churn', name: 'Churn analysis' }, { id: 'churn', name: 'dup' }, { id: 'x:archimate', name: 'ArchiMate' }, { name: 'no id' }] });
+var kp = R.parseKeywordsFile(kf);
+check('a saved file reads back the same (duplicates, one-letter and over-long words removed)', kp.keywords.join(',') === 'ArchiMate,Snowpipe' && kp.skills.length === 2 && kp.skills[0].id === 'churn', JSON.stringify(kp));
+check('the file has only keywords and skills, never resume or job text', Object.keys(JSON.parse(kf)).sort().join(',') === 'app,keywords,note,saved,skills,version');
+check('a file that is not JSON gives an error message', !!R.parseKeywordsFile('nope').error);
+check('JSON without the ResumeFit marker gives an error message', !!R.parseKeywordsFile('{"keywords":["a"]}').error && !!R.parseKeywordsFile('[]').error && !!R.parseKeywordsFile('null').error);
+check('a very long list is capped at 500', R.parseKeywordsFile(JSON.stringify({ app: 'ResumeFit', keywords: Array.from({ length: 900 }, function (_, i) { return 'word' + i; }), skills: [] })).keywords.length === 500);
+check('control characters are stripped from words', R.parseKeywordsFile(JSON.stringify({ app: 'ResumeFit', keywords: ['bad\u0000\nword'], skills: [] })).keywords[0] === 'bad word');
+var vp = 'Requirements\n- SQL and Python\n- Experience with ArchiMate and TOGAF\n\nNice to have\n- Snowpipe\n\nAbout us\nWe love Quicksand.';
+var vj = R.analyzeJob(vp, { vocab: ['ArchiMate', 'Snowpipe', 'Quicksand', 'NotInPost', 'SQL'] });
+function vt(name) { return vj.terms.filter(function (x) { return x.display === name; })[0]; }
+check('a saved word is recognised when the post uses it, as a key requirement under "Requirements"', vt('ArchiMate') && vt('ArchiMate').weight === 'key' && vt('ArchiMate').saved === true);
+check('a saved word under "Nice to have" counts as a bonus', vt('Snowpipe') && vt('Snowpipe').weight === 'bonus');
+check('a saved word mentioned only under "About us" is ignored', !vt('Quicksand'));
+check('a saved word the post does not mention adds nothing', !vt('NotInPost') && R.analyzeJob(vp).terms.length === vj.terms.length - 2);
+check('a word the library already knows (SQL) is not duplicated', vj.terms.filter(function (x) { return x.id === 'sql'; }).length === 1 && !vj.terms.some(function (x) { return x.display === 'SQL' && x.custom; }));
+check('saved words that appear are not repeated in the "not checked" list', vj.others.every(function (o) { return o.key !== 'archimate' && o.key !== 'snowpipe'; }) && vj.others.some(function (o) { return o.display === 'TOGAF'; }));
+var vd = R.analyzeJob(vp, { vocab: ['ArchiMate'], extra: ['archimate'] }).terms.filter(function (x) { return x.display.toLowerCase() === 'archimate'; });
+check('a word both saved and typed as an extra keyword counts once, as key and "added by you"', vd.length === 1 && vd[0].weight === 'key' && vd[0].userAdded === true);
+check('saved words never change the score of a post that does not use them', R.evaluate(R.analyzeJob(S.jobEN, { vocab: ['ArchiMate', 'Snowpipe', 'Zebra'] }), S.resume).score.percent === R.evaluate(R.analyzeJob(S.jobEN), S.resume).score.percent);
+
+console.log('\nLibrary file for your own words');
+var libText = R.buildLibraryFile(['ArchiMate', 'Kubernetes', 'Zebra Tool', 'Größe "Quote"', 'archimate'], 'Architecture & design');
+var libCtx = vm.createContext({});
+vm.runInContext(libText, libCtx);
+var made = libCtx.ResumeFitDictionary || [];
+check('the generated file runs and adds one skill per new word (Kubernetes is known, duplicates collapse)', made.length === 3, made.map(function (x) { return x.label; }).join(', '));
+check('every generated skill has a unique id, the chosen area and its word as the spelling', made.every(function (x, i, a) { return /^mine-/.test(x.id) && x.cat === 'Architecture & design' && x.aliases[0] === x.label && a.filter(function (y) { return y.id === x.id; }).length === 1; }));
+check('quotes and umlauts are written safely', made.some(function (x) { return x.label === 'Größe "Quote"'; }));
+check('an empty list gives a valid empty file', (function () { var c = vm.createContext({}); vm.runInContext(R.buildLibraryFile([], ''), c); return (c.ResumeFitDictionary || []).length === 0; })());
+check('the shipped src/dictionary-mine.js is an empty, valid pack', (function () { var c = vm.createContext({}); vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'dictionary-mine.js'), 'utf8'), c); return (c.ResumeFitDictionary || []).length === 0; })());
+(function () {
+  // install the generated file next to the real library in a fresh engine and use it end to end
+  var c = vm.createContext({});
+  ['dictionary.js', 'dictionary-it.js', 'dictionary-office.js', 'dictionary-finance.js', 'dictionary-building.js'].forEach(function (f) { vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8'), c); });
+  vm.runInContext(libText, c);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'engine.js'), 'utf8'), c);
+  var R2 = c.ResumeFit;
+  var job = R2.analyzeJob('Requirements\n- ArchiMate and Zebra Tool');
+  check('after installing the file, the words are library skills (not custom keywords)', job.terms.filter(function (x) { return /^mine-/.test(x.id) && !x.custom; }).length === 2, job.terms.map(function (x) { return x.id; }).join(', '));
+  check('after installing, the words are matched in the resume too', R2.evaluate(job, 'I use ArchiMate daily.').terms.filter(function (x) { return x.id === 'mine-archimate'; })[0].matched === true);
+  check('copying a new library file keeps the words from the installed one', /mine-archimate/.test(R2.buildLibraryFile(['ArchiMate', 'Newword'], '')) && /mine-newword/.test(R2.buildLibraryFile(['ArchiMate', 'Newword'], '')));
+  check('a saved word the installed library now knows is not counted twice', R2.analyzeJob('Requirements\n- ArchiMate', { vocab: ['ArchiMate'] }).terms.filter(function (x) { return /archimate/i.test(x.display); }).length === 1);
+})();
+
 console.log('\nShortened German compounds');
 check('"Team- und Kommunikationsfähigkeit" is read as Teamfähigkeit and Kommunikationsfähigkeit', (function () { var f = ids2('Profil\n- Team- und Kommunikationsfähigkeit'); return f.indexOf('teamwork') !== -1 && f.indexOf('communication') !== -1; })(), ids2('Profil\n- Team- und Kommunikationsfähigkeit').join(', '));
 check('"Entwurfs-, Genehmigungs- und Ausführungsplanung" is spelled out', (function () { var f = R.analyzeJob('Aufgaben\n- Entwurfs-, Genehmigungs- und Ausführungsplanung'); return f.terms.some(function (x) { return x.id === 'design-phases'; }); })());

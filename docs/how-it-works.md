@@ -48,6 +48,16 @@ Nothing is added unless you tick the skill. For each ticked skill you choose whe
 
 The skill is written the way the job post spells it, so the wording matches. Additions are highlighted in green so you can review them, and the score updates as you go.
 
+## Saving what you learn
+
+The page itself keeps nothing. If you want to keep new words and confirmed skills, you save them to a file and load it next time.
+
+- **What is in the file:** a list of new words and a list of confirmed skills (an id and a name each). No resume text, no job post text.
+- **Saved words** are checked against each new job post with the same rules as library skills: under "Requirements" they count as key, under "Nice to have" as a bonus, and under "About us" or "Benefits" they are ignored. A word the post does not use adds nothing to the score. A word the library already knows is not counted twice.
+- **Saved skills** only change how a card is labelled ("You confirmed this before") and make the **Tick my saved skills** button available. They are never ticked by themselves.
+- **A loaded file is data, not code.** It is parsed as JSON, limited to 200 KB and 500 entries per list, stripped of control characters and shown as plain text.
+- **Copy as library file** builds a `dictionary-mine.js` from the saved words, one skill per word with the area you chose. After you upload it, the words no longer need a keywords file.
+
 ## The library
 
 The library is split into files, one per field, so each can be read and fixed on its own: the core (analytics, data, marketing, privacy, soft skills) and packs for IT, office and customer service, banking and finance, and architecture and civil engineering.
@@ -60,7 +70,7 @@ The newer packs were written from general knowledge of how job posts are worded.
 
 - **Honesty.** Adding keywords you do not have can get you an interview you cannot pass. The tool suggests and you decide.
 - **Transparency.** A rule-based matcher can be inspected and tested. The tests describe the behaviour in plain checks.
-- **Privacy.** Your resume contains personal data. Keeping everything in the browser avoids sending it to any service.
+- **Privacy.** Your resume contains personal data. Keeping everything in the browser avoids sending it to any service. The only thing that leaves the page is a file you choose to save, and it holds no resume or job post text.
 
 ## Known limits
 

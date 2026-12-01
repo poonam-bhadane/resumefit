@@ -47,7 +47,7 @@
       <ul class="trust" aria-label="Key facts">
         <li><b>No AI.</b> Transparent, rule-based matching</li>
         <li><b>No uploads.</b> Runs in your browser</li>
-        <li><b>No storage.</b> Close the tab and it is gone</li>
+        <li><b>No storage.</b> Nothing is kept unless you save a file</li>
         <li><b>EN + DE.</b> Cross-language matching</li>
       </ul>
     </section>
@@ -102,6 +102,22 @@
             </div>
           </div>
         </div>
+      </div>
+
+      <div class="card mykw" id="mykw">
+        <div class="mykw-head">
+          <h2>My keywords <span class="count-pill" id="kwCount">0</span></h2>
+          <p class="hint">Save the new words you add and the skills you confirm to a file on your computer, then load it next time. This page stores nothing itself, and the file holds no resume text and no job post text.</p>
+        </div>
+        <div class="mykw-actions">
+          <label class="btn btn-ghost" id="kwLoadLabel">Load file<input class="sr-only" type="file" id="kwFile" accept=".json,application/json"></label>
+          <button class="btn btn-ghost" type="button" id="kwSave">Save file</button>
+          <span class="kw-area"><label for="kwArea">Area</label><select id="kwArea"></select></span>
+          <button class="btn btn-ghost" type="button" id="kwLib">Copy as library file</button>
+          <button class="btn btn-ghost quiet" type="button" id="kwClear">Clear list</button>
+        </div>
+        <p class="mykw-status" id="kwStatus" role="status">No keywords yet. Add keywords or confirm skills, then press Save file.</p>
+        <div id="kwList" class="kw-list"></div>
       </div>
 
       <div class="analyze-row">
@@ -159,6 +175,7 @@
       <div class="section-head">
         <h2>Missing from your resume <span class="count-pill" id="missingCount">0</span></h2>
         <p class="hint">Key requirements come first. Confirm the ones you can truthfully claim and choose where they go.</p>
+        <button class="btn btn-ghost hidden" type="button" id="addSaved"></button>
       </div>
       <div id="missingList" class="missing-list"></div>
       <p class="empty hidden" id="missingEmpty">Nothing missing. Every skill the job asks for is already on your resume.</p>
@@ -211,7 +228,7 @@
 
   <footer class="foot">
     <div class="wrap foot-in">
-      <p><b>ResumeFit</b>: runs entirely in your browser. Your texts are never sent anywhere and never stored. Sample data is fictional.</p>
+      <p><b>ResumeFit</b>: runs entirely in your browser. Your texts are never sent anywhere and never stored. A keywords file is only created when you press Save, and it stays on your computer. Sample data is fictional.</p>
     </div>
   </footer>
 
@@ -222,6 +239,7 @@
   <script src="src/dictionary-office.js"></script>
   <script src="src/dictionary-finance.js"></script>
   <script src="src/dictionary-building.js"></script>
+  <script src="src/dictionary-mine.js"></script>
   <script src="src/engine.js"></script>
   <script src="src/samples.js"></script>
   <script src="src/app.js"></script>

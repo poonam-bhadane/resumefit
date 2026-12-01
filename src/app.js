@@ -8,7 +8,8 @@
 
   var R = window.ResumeFit, S = window.ResumeFitSamples;
   var CIRC = 339.292;
-  var state = { job: null, base: null, resume: '', picks: {}, applied: null, after: null, resumeLang: 'en' };
+  var state = { job: null, base: null, resume: '', picks: {}, applied: null, after: null, resumeLang: 'en',
+    saved: { keywords: [], skills: [] }, fileName: '', dirty: false };
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -89,7 +90,7 @@
     if (!resume.trim()) { showMsg('Paste your resume as well. It stays in your browser.'); $('resume').focus(); return; }
     if (jd.length < 60) { showMsg('That job description is very short. Paste the full posting for a useful result.'); return; }
 
-    var job = R.analyzeJob(jd, { extra: parseExtras() });
+    var job = R.analyzeJob(jd, { extra: parseExtras(), vocab: state.saved.keywords });
     if (!job.terms.length) {
       $('results').classList.add('hidden');
       var seen = job.others.slice(0, 6).map(function (o) { return o.display; });
@@ -126,6 +127,8 @@
     state.changeCount = changes.length;
     renderScore(first);
     renderOutput();
+    renderSaved();
+    updateAddSaved();
   }
 
   // -------------------------------------------------------------------- score
@@ -180,6 +183,7 @@
     $('missingEmpty').classList.toggle('hidden', missing.length > 0);
     var sec = R.findSections(state.resume);
     $('missingList').innerHTML = missing.map(function (t) { return cardHtml(t, sec); }).join('');
+    updateAddSaved();
   }
 
   function metaText(t) {
@@ -200,6 +204,8 @@
           '<span class="kw-name">' + esc(t.display) + '</span>' +
           '<span class="tag ' + t.weight + '">' + (t.weight === 'key' ? 'Key requirement' : 'Nice to have') + '</span>' +
           (t.userAdded ? '<span class="tag you">Added by you</span>' : '') +
+          (t.saved ? '<span class="tag saved">Saved keyword</span>' : '') +
+          (savedSkillIds()[t.id] ? '<span class="tag saved">You confirmed this before</span>' : '') +
         '</div>' +
         '<p class="kw-meta">' + metaText(t) + '</p>' +
         '<label class="confirm"><input type="checkbox" data-have="' + esc(t.id) + '"' + (p.have ? ' checked' : '') + '> I really have this experience</label>' +
@@ -291,8 +297,157 @@
     analyze({ scroll: scroll });
   }
 
+  // -------------------------------------------------------------- my keywords file
+  // The page keeps nothing. Words and confirmed skills live in memory until the user saves them to a file.
+  function sameWord(a, b) { return String(a).toLowerCase() === String(b).toLowerCase(); }
+
+  function savedSkillIds() {
+    var m = {};
+    state.saved.skills.forEach(function (s) { m[s.id] = true; });
+    return m;
+  }
+
+  function updateAddSaved() {
+    var btn = $('addSaved');
+    if (!state.base) { btn.classList.add('hidden'); return; }
+    var ids = savedSkillIds();
+    var left = state.base.terms.filter(function (t) { return !t.matched && ids[t.id] && !(state.picks[t.id] && state.picks[t.id].have); }).length;
+    btn.textContent = 'Tick my ' + left + ' saved ' + (left === 1 ? 'skill' : 'skills') + ' that appear here';
+    btn.classList.toggle('hidden', left === 0);
+  }
+
+  // Ticks nothing by itself: only when the user presses the button, and the user still reads each card.
+  function addSavedSkills() {
+    var ids = savedSkillIds(), n = 0;
+    state.base.terms.forEach(function (t) {
+      if (t.matched || !ids[t.id]) return;
+      var p = pick(t.id);
+      if (!p.have) { p.have = true; p.placement = 'skills'; n++; }
+    });
+    renderMissing();
+    recompute(false);
+    toast(n ? n + (n === 1 ? ' saved skill ticked' : ' saved skills ticked') + '. Check that each one is true for this job.' : 'Nothing to tick');
+  }
+
+  // Everything worth saving right now: what is saved already, new words typed for this job,
+  // and skills ticked in this session. Words the library already knows are skills, not new words.
+  function collect() {
+    var keywords = state.saved.keywords.slice(), skills = state.saved.skills.slice();
+    function addKeyword(k) {
+      if (k && !R.knows(k) && !keywords.some(function (x) { return sameWord(x, k); })) keywords.push(k);
+    }
+    parseExtras().forEach(addKeyword);
+    if (state.base) {
+      state.base.terms.forEach(function (t) {
+        var p = state.picks[t.id];
+        if (t.matched || !p || !p.have) return;
+        if (!skills.some(function (s) { return s.id === t.id; })) skills.push({ id: t.id, name: t.display });
+        if (t.custom) addKeyword(t.display);
+      });
+    }
+    return { keywords: keywords, skills: skills };
+  }
+
+  function renderSaved() {
+    var k = state.saved.keywords, s = state.saved.skills, total = k.length + s.length;
+    var c = collect(), pending = (c.keywords.length - k.length) + (c.skills.length - s.length);
+    $('kwCount').textContent = total;
+    var st = $('kwStatus');
+    if (!total && !pending) {
+      st.className = 'mykw-status';
+      st.textContent = 'No keywords yet. Add keywords or confirm skills, then press Save file.';
+    } else {
+      var msg = k.length + (k.length === 1 ? ' keyword' : ' keywords') + ' and ' + s.length + (s.length === 1 ? ' skill' : ' skills') + ' in the list' + (state.fileName ? ' (from ' + state.fileName + ')' : '') + '.';
+      if (pending > 0) msg += ' ' + pending + ' new, not saved to a file yet. Press Save file.';
+      else if (state.dirty) msg += ' You changed the list: press Save file to keep it.';
+      st.className = 'mykw-status' + ((pending > 0 || state.dirty) ? ' warn' : '');
+      st.textContent = msg;
+    }
+    $('kwList').innerHTML =
+      k.map(function (w) { return '<span class="kw-chip">' + esc(w) + '<button type="button" data-rmkw="' + esc(w) + '" aria-label="Remove keyword ' + esc(w) + '">&times;</button></span>'; }).join('') +
+      s.map(function (x) { return '<span class="kw-chip skill">&#10003; ' + esc(x.name) + '<button type="button" data-rmskill="' + esc(x.id) + '" aria-label="Remove skill ' + esc(x.name) + '">&times;</button></span>'; }).join('');
+    $('kwClear').classList.toggle('hidden', !total);
+  }
+
+  function refreshResults() {
+    if (state.job) analyze({ scroll: false, keepPicks: true }); else updateAddSaved();
+  }
+
+  function onKeywordsFile(e) {
+    var file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    var st = $('kwStatus');
+    function fail(text) { st.className = 'mykw-status err'; st.textContent = text; }
+    if (file.size > 200 * 1024) { fail('That file is too large to be a ResumeFit keywords file.'); return; }
+    var reader = new FileReader();
+    reader.onerror = function () { fail('The file could not be read.'); };
+    reader.onload = function () {
+      var r = R.parseKeywordsFile(String(reader.result || ''));
+      if (r.error) { fail(r.error); return; }
+      r.keywords.forEach(function (w) { if (!state.saved.keywords.some(function (x) { return sameWord(x, w); })) state.saved.keywords.push(w); });
+      r.skills.forEach(function (x) { if (!state.saved.skills.some(function (y) { return y.id === x.id; })) state.saved.skills.push(x); });
+      state.fileName = file.name;
+      state.dirty = false;
+      renderSaved();
+      refreshResults();
+      toast('Loaded ' + r.keywords.length + (r.keywords.length === 1 ? ' keyword' : ' keywords') + ' and ' + r.skills.length + (r.skills.length === 1 ? ' skill' : ' skills'));
+    };
+    reader.readAsText(file);
+  }
+
+  function saveKeywordsFile() {
+    var c = collect();
+    if (!c.keywords.length && !c.skills.length) { toast('Nothing to save yet. Add a keyword or confirm a skill first.'); return; }
+    state.saved = c;
+    var blob = new Blob([R.buildKeywordsFile(c)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'resumefit-my-keywords.json';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 500);
+    state.fileName = a.download;
+    state.dirty = false;
+    renderSaved();
+    refreshResults();
+    toast('Saved ' + c.keywords.length + ' keywords and ' + c.skills.length + ' skills. Keep the file safe.');
+  }
+
+  function copyLibraryFile() {
+    var words = collect().keywords;
+    if (!words.length) { toast('No new words to copy yet. Add keywords, or load your keywords file.'); return; }
+    copyText(R.buildLibraryFile(words, $('kwArea').value)).then(
+      function () { toast('Library file copied. Replace src/dictionary-mine.js with it and upload.'); },
+      function () { toast('Copy failed. Allow clipboard access and try again.'); });
+  }
+
+  function initKeywordsCard() {
+    var areas = ['Your keywords'].concat(R.areas().filter(function (a) { return a !== 'Your keywords'; }));
+    $('kwArea').innerHTML = areas.map(function (a) { return '<option value="' + esc(a) + '">' + esc(a) + '</option>'; }).join('');
+    $('kwFile').addEventListener('change', onKeywordsFile);
+    $('kwSave').addEventListener('click', saveKeywordsFile);
+    $('kwLib').addEventListener('click', copyLibraryFile);
+    $('kwClear').addEventListener('click', function () {
+      state.saved = { keywords: [], skills: [] }; state.fileName = ''; state.dirty = false;
+      renderSaved(); refreshResults();
+      toast('List cleared. A file you saved earlier is not changed.');
+    });
+    $('kwList').addEventListener('click', function (e) {
+      var kw = e.target.closest('[data-rmkw]'), sk = e.target.closest('[data-rmskill]');
+      if (kw) { var w = kw.getAttribute('data-rmkw'); state.saved.keywords = state.saved.keywords.filter(function (x) { return !sameWord(x, w); }); }
+      else if (sk) { var id = sk.getAttribute('data-rmskill'); state.saved.skills = state.saved.skills.filter(function (x) { return x.id !== id; }); }
+      else return;
+      state.dirty = true;
+      renderSaved(); refreshResults();
+    });
+    $('addSaved').addEventListener('click', addSavedSkills);
+    $('extraKw').addEventListener('input', renderSaved);
+    renderSaved();
+  }
+
   function init() {
     $('libCount').textContent = R.size.skills;
+    initKeywordsCard();
     ['jd', 'resume'].forEach(function (id) {
       $(id).addEventListener('input', updateInputMeta);
       $(id).addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); analyze(); } });
